@@ -8,7 +8,14 @@ The first account created on an instance becomes its administrator, so sign up b
 
 ## Domains
 
-An organization has to prove that it owns a domain before the domain does anything: bub shows a TXT record to add to its DNS, and checks for it on request. This keeps organizations on the same instance from taking each other's domains. Names ending in `.localhost` are exempt.
+A domain needs two DNS records, which bub shows after you add it:
+
+- A TXT record proves that the domain is yours. Until bub finds it, the domain can't have links. This keeps organizations on the same instance from taking each other's domains.
+- A CNAME or A record sends visitors to the server that bub runs on.
+
+To check the second one, bub opens the domain itself. Some networks don't let a server reach its own public address, so bub can report that a domain doesn't lead to it although it works for everyone else. Links work either way.
+
+Names ending in `.localhost` need neither record.
 
 ## Email
 
@@ -56,4 +63,4 @@ node --env-file=.env build
 
 Start it from the project root, since migrations are read from `drizzle/`.
 
-Point the DNS of every short domain at the same server. A reverse proxy has to pass the original `Host` header through, or links won't resolve. Behind a reverse proxy, set `ADDRESS_HEADER` (and `XFF_DEPTH` for `X-Forwarded-For`) so login rate limits apply per visitor.
+A reverse proxy has to pass the original `Host` header through, or links won't resolve. Behind a reverse proxy, set `ADDRESS_HEADER` (and `XFF_DEPTH` for `X-Forwarded-For`) so login rate limits apply per visitor.

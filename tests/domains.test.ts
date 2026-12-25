@@ -62,6 +62,27 @@ test('a domain works only once its record is found', async () => {
 	expect(await bub.open('new.example', '/')).toMatchObject({ status: 302 });
 });
 
+test('bub tells whether a domain leads to it', async () => {
+	const page = await claim('owner', 'visited.example');
+	/** The answer arrives after the page itself, as the last line of its data. */
+	const answer = async (): Promise<unknown> => {
+		const { body } = await people.owner.get(`${page}/__data.json`);
+		return JSON.parse(body.trim().split('\n').at(-1)!);
+	};
+	expect(await answer()).toMatchObject({ data: [false] });
+
+	await bub.pointHere('visited.example');
+	expect(await answer()).toMatchObject({ data: [true] });
+
+	// Another bub answers too, but as itself.
+	const own = await bub.open('visited.example', '/.well-known/bub');
+	const other = await startInstance();
+	const foreign = await other.open('visited.example', '/.well-known/bub');
+	await other.stop();
+	expect(own.headers['x-bub-instance']).toBeTruthy();
+	expect(foreign.headers['x-bub-instance']).not.toBe(own.headers['x-bub-instance']);
+});
+
 test("an unverified domain doesn't show its 404 page", async () => {
 	const page = await claim('squatter', 'bank.example');
 	await people.squatter.submit(`${page}?/save`, { mode: 'html', html: 'Log in to your bank' });

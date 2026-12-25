@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
-	import CopyField from '#lib/components/CopyField.svelte';
 	import type { PageProps } from './$types';
+	import DomainSetup from './DomainSetup.svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -10,7 +10,6 @@
 	let html = $state(untrack(() => data.notFound.html));
 	let url = $state(untrack(() => data.notFound.url));
 	let saved = $state(false);
-	let checking = $state(false);
 </script>
 
 <svelte:head>
@@ -19,33 +18,13 @@
 
 <div class="title"><h1>{data.hostname}</h1></div>
 
-{#if data.record}
-	<form
-		class="form narrow"
-		method="post"
-		action="?/verify"
-		{@attach enhance(() => {
-			checking = true;
-			return async ({ update }) => {
-				await update();
-				checking = false;
-			};
-		})}
-	>
-		<h2>Verify the domain</h2>
-		<p>Add this TXT record to its DNS. The domain starts working once the record is found.</p>
-		<div class="field">
-			Name
-			<CopyField value={data.record.name} label="Name of the record" />
-		</div>
-		<div class="field">
-			Value
-			<CopyField value={data.record.value} label="Value of the record" />
-		</div>
-		<p class="error" role="alert">{form?.message ?? ''}</p>
-		<button class="button" disabled={checking}>{checking ? 'Checking…' : 'Check record'}</button>
-	</form>
-{:else}
+{#if data.setup}
+	<div class="setup">
+		<DomainSetup {...data.setup} message={form?.message} />
+	</div>
+{/if}
+
+{#if data.verified}
 	<form
 		class="form narrow"
 		method="post"
@@ -111,6 +90,10 @@
 		font-family: ui-monospace, monospace;
 		font-size: 0.9rem;
 		resize: vertical;
+	}
+
+	.setup {
+		margin-bottom: 3rem;
 	}
 
 	.submit {

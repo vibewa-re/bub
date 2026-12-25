@@ -99,8 +99,9 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	const origin = `http://localhost:${port}`;
 
 	const dnsFile = path.join(directory, 'dns.json');
-	const dnsRecords: Record<string, string[][] | string> = {};
-	await writeFile(dnsFile, '{}');
+	const dnsRecords = { txt: {} as Record<string, string[][] | string>, here: [] as string[] };
+	const writeDns = () => writeFile(dnsFile, JSON.stringify(dnsRecords));
+	await writeDns();
 	const dnsStub = pathToFileURL(path.resolve('tests/support/dns.ts')).href;
 
 	const server = spawn(process.execPath, ['--import', dnsStub, 'build'], {
@@ -139,9 +140,15 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 		visitor: (address?: string) => new Visitor(origin, address),
 
 		/** Sets the TXT records of a name, each in the pieces DNS would send, or an error code. */
-		async publish(name: string, records: string[][] | string) {
-			dnsRecords[name] = records;
-			await writeFile(dnsFile, JSON.stringify(dnsRecords));
+		publish(name: string, records: string[][] | string) {
+			dnsRecords.txt[name] = records;
+			return writeDns();
+		},
+
+		/** Makes a domain lead to this machine, for lookups by the server. */
+		pointHere(hostname: string) {
+			dnsRecords.here.push(hostname);
+			return writeDns();
 		},
 
 		/** Opens an address on a short domain. Uses `node:http` because fetch controls the Host header. */

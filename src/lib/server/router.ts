@@ -4,6 +4,7 @@ import { and, eq, isNotNull } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { click, domain, link, linkPath } from '#lib/server/db/schema.ts';
 import { trimSlashes } from '#lib/server/links.ts';
+import { answerProbe, PROBE_PATH } from '#lib/server/reach.ts';
 
 export const appHostname = new URL(ORIGIN).hostname;
 
@@ -13,6 +14,7 @@ export function requestHostname(request: Request): string {
 }
 
 export function serveShortDomain(event: RequestEvent, hostname: string): Response {
+	if (event.url.pathname === PROBE_PATH) return answerProbe();
 	const site = db
 		.select()
 		.from(domain)

@@ -1,3 +1,4 @@
+import { ORIGIN } from '$app/env/private';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
@@ -5,7 +6,9 @@ import { db } from '#lib/server/db/index.ts';
 import { domain } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
 import { parseWebUrl } from '#lib/server/links.ts';
-import { checkOwnership, ownershipRecord } from '#lib/server/ownership.ts';
+import { checkOwnership, isLocal, ownershipRecord } from '#lib/server/ownership.ts';
+import { addressRecord, leadsHere } from '#lib/server/reach.ts';
+import { shortUrl } from '#lib/short-url.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 function requireDomain(event: Pick<RequestEvent, 'locals' | 'params'>) {
@@ -23,8 +26,16 @@ export const load: PageServerLoad = (event) => {
 	const { domain: found } = requireDomain(event);
 	return {
 		hostname: found.hostname,
-		/** The DNS record to add, as long as the domain isn't verified. */
-		record: found.verifiedAt ? null : ownershipRecord(found),
+		verified: found.verifiedAt !== null,
+		setup: isLocal(found.hostname)
+			? null
+			: {
+					ownership: found.verifiedAt ? null : ownershipRecord(found),
+					address: addressRecord(found.hostname),
+					link: shortUrl(ORIGIN, found.hostname, ''),
+					// Not awaited, so a domain that doesn't answer can't hold up the page.
+					leadsHere: leadsHere(found.hostname)
+				},
 		notFound: { mode: found.notFoundMode, html: found.notFoundHtml, url: found.notFoundUrl }
 	};
 };

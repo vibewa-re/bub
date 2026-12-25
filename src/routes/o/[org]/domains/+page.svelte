@@ -46,7 +46,6 @@
 				spellcheck="false"
 				required
 			/>
-			<small>Point its DNS at this server</small>
 		</label>
 		<p class="error" role="alert">{form?.message ?? ''}</p>
 		<button class="button">Add domain</button>
