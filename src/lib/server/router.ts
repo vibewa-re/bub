@@ -8,6 +8,9 @@ import { answerProbe, PROBE_PATH } from '#lib/server/reach.ts';
 
 export const appHostname = new URL(ORIGIN).hostname;
 
+/** Where Caddy asks whether to request a certificate for `?domain=`. See compose.yaml. */
+const CERTIFICATE_PATH = '/.well-known/bub/certificate';
+
 /** The Node adapter pins `event.url` to ORIGIN, so only the header tells hosts apart. */
 export function requestHostname(request: Request): string {
 	return (request.headers.get('host') ?? '').replace(/:\d+$/, '').toLowerCase();
@@ -15,11 +18,11 @@ export function requestHostname(request: Request): string {
 
 export function serveShortDomain(event: RequestEvent, hostname: string): Response {
 	if (event.url.pathname === PROBE_PATH) return answerProbe();
-	const site = db
-		.select()
-		.from(domain)
-		.where(and(eq(domain.hostname, hostname), isNotNull(domain.verifiedAt)))
-		.get();
+	if (event.url.pathname === CERTIFICATE_PATH) {
+		const allowed = mayHaveCertificate(event.url.searchParams.get('domain') ?? '');
+		return new Response(null, { status: allowed ? 200 : 404 });
+	}
+	const site = findSite(hostname);
 	if (!site) return page(defaultNotFound);
 
 	const path = readPath(event.url.pathname);
@@ -57,6 +60,19 @@ export function serveShortDomain(event: RequestEvent, hostname: string): Respons
 			'x-robots-tag': target.indexable ? 'all' : 'noindex'
 		}
 	});
+}
+
+function findSite(hostname: string) {
+	return db
+		.select()
+		.from(domain)
+		.where(and(eq(domain.hostname, hostname), isNotNull(domain.verifiedAt)))
+		.get();
+}
+
+/** Keeps strangers from pointing domains here just to use up the server's certificate quota. */
+function mayHaveCertificate(hostname: string): boolean {
+	return hostname === appHostname || findSite(hostname) !== undefined;
 }
 
 function readPath(pathname: string): string | null {

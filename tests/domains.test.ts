@@ -121,6 +121,21 @@ test("an unverified domain doesn't show its 404 page", async () => {
 	expect((await bub.open('bank.example', '/')).body).toContain('There is no link here.');
 });
 
+test('only verified domains and bub itself may have a certificate', async () => {
+	const ask = async (domain: string) =>
+		(await bub.open('bub:3000', `/.well-known/bub/certificate?domain=${domain}`)).status;
+
+	const page = await claim('owner', 'secure.example');
+	expect(await ask('secure.example')).toBe(404);
+	await bub.publish('_bub.secure.example', [recordFor(page)]);
+	await verify('owner', page);
+	expect(await ask('secure.example')).toBe(200);
+
+	expect(await ask('localhost')).toBe(200);
+	expect(await ask('stranger.example')).toBe(404);
+	expect(await ask('')).toBe(404);
+});
+
 describe('a domain claimed by several organizations', () => {
 	test('goes to the one its owner chose', async () => {
 		const squatted = await claim('squatter', 'shop.example');

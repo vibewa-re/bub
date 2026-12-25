@@ -6,6 +6,50 @@ Organizations own domains, and domains hold links. Members are viewers, editors 
 
 The first account created on an instance becomes its administrator, so sign up before you share the address. Administrators can appoint others and decide in the instance settings whether everyone may create organizations, and who may sign up: anyone, only invited people, or only addresses at certain email domains. An invitation link always lets its recipient sign up. People join an existing organization through an invitation link from one of its admins.
 
+## Installation
+
+You need a server with a public address, [Docker](https://docs.docker.com/engine/install/) and a domain for bub itself, such as `bub.example.com`. Add an A record for that domain with the server's IP address, and open ports 80 and 443. Then, on the server:
+
+```sh
+git clone https://github.com/vibewa-re/bub.git
+cd bub
+echo "ORIGIN=https://bub.example.com" > .env     # the address of your bub
+echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" >> .env
+docker compose up -d
+```
+
+Open the address and sign up right away, because the first account becomes the administrator. Opening it for the first time takes a few seconds, while the certificate is requested.
+
+This includes [Caddy](https://caddyserver.com), which takes care of HTTPS: bub and every verified domain get a certificate the first time someone opens them.
+
+To update, run `git pull` and `docker compose up -d --build`. The database is kept in the Docker volume `bub_data`.
+
+### With your own proxy
+
+If something else already handles HTTPS on the server, start bub without Caddy:
+
+```sh
+docker compose up -d bub
+```
+
+bub then listens on `127.0.0.1:3000`. Set `BUB_PORT` in `.env` to use another port. The proxy has to:
+
+- send the traffic of bub's own domain and of all short domains there,
+- keep the original `Host` header, or links won't be found,
+- set `X-Forwarded-For` to the visitor's address, which the login rate limits rely on. With several proxies in a row, set `XFF_DEPTH` in `.env` to how many there are.
+
+### Without Docker
+
+With Node.js 22.18 or newer, set up `.env` as described under [Development](#development), then:
+
+```sh
+npm ci
+npm run build
+node --env-file=.env build
+```
+
+Start it from the project root, since migrations are read from `drizzle/`. Behind a proxy, also set `ADDRESS_HEADER=X-Forwarded-For`. The requirements for the proxy are the same as above.
+
 ## Domains
 
 A domain needs two DNS records, which bub shows after you add it:
@@ -52,15 +96,4 @@ npm run lint
 npm test               # builds bub and tests it over HTTP
 ```
 
-GitHub runs the same three on every push.
-
-## Production
-
-```sh
-npm run build
-node --env-file=.env build
-```
-
-Start it from the project root, since migrations are read from `drizzle/`.
-
-A reverse proxy has to pass the original `Host` header through, or links won't resolve. Behind a reverse proxy, set `ADDRESS_HEADER` (and `XFF_DEPTH` for `X-Forwarded-For`) so login rate limits apply per visitor.
+GitHub runs the same three on every push. It also runs `bash tests/docker.sh`, which installs bub with Docker and uses it over HTTPS.
