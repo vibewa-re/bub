@@ -37,7 +37,7 @@
 	li a {
 		font-size: 1.2rem;
 		font-weight: 600;
-		color: var(--blue);
+		color: var(--accent);
 		overflow-wrap: anywhere;
 	}
 </style>

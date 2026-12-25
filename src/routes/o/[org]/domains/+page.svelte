@@ -78,6 +78,6 @@
 	}
 
 	a {
-		color: var(--blue);
+		color: var(--accent);
 	}
 </style>

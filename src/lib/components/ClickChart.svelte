@@ -70,7 +70,7 @@
 
 	.bar {
 		width: 100%;
-		background: var(--blue);
+		background: var(--accent);
 	}
 
 	.range {

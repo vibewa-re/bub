@@ -56,7 +56,7 @@
 			{#if confirmed}
 				<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
 					<circle cx="10" cy="10" r="10" fill="currentColor" />
-					<path d="m5.5 10.5 3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.2" />
+					<path d="m5.5 10.5 3 3 6-6.5" fill="none" stroke="var(--surface)" stroke-width="2.2" />
 				</svg>
 				Confirmed
 			{/if}

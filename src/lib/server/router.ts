@@ -95,7 +95,7 @@ const defaultNotFound = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Link not found</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:500 1.5rem system-ui,sans-serif;color:#fff;background:#1010e8}</style>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;font:500 1.5rem system-ui,sans-serif;color:#fff;background:#1010e8}@media(prefers-color-scheme:dark){body{background:#0a0a24}}</style>
 <p>There is no link here.</p>
 </html>`;
 

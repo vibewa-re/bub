@@ -42,7 +42,7 @@
 		gap: 0.5rem 1.5rem;
 		padding: 1rem var(--gutter) 1.1rem;
 		color: #ffffff;
-		background: var(--blue);
+		background: var(--header);
 	}
 
 	header :focus-visible {
