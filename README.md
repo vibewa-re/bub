@@ -33,6 +33,14 @@ npm run auth:schema    # regenerate the auth tables' schema
 npm run db:generate    # write a migration to drizzle/
 ```
 
+Before committing:
+
+```sh
+npm run check
+npm run lint
+npm test               # builds bub and tests its login and permission rules
+```
+
 ## Production
 
 ```sh

@@ -1,0 +1,191 @@
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { expect } from 'vitest';
+import { productionEnvironment } from './environment.ts';
+
+export const PASSWORD = 'correct-horse-battery';
+
+const ADDRESS_HEADER = 'x-test-address';
+
+export type Reply = { status: number; location: string | null; body: string };
+
+/** A browser without JavaScript: it keeps cookies and submits forms. */
+export class Visitor {
+	readonly #origin: string;
+	readonly #address: string | undefined;
+	readonly #cookies = new Map<string, string>();
+
+	/** Without an `address`, every request comes from a new one, so rate limits stay out of the way. */
+	constructor(origin: string, address?: string) {
+		this.#origin = origin;
+		this.#address = address;
+	}
+
+	get(target: string): Promise<Reply> {
+		return this.#request(target, {});
+	}
+
+	submit(
+		target: string,
+		fields: Record<string, string> = {},
+		headers: Record<string, string> = {}
+	): Promise<Reply> {
+		return this.#request(target, {
+			method: 'POST',
+			headers: { origin: this.#origin, ...headers },
+			body: new URLSearchParams(fields)
+		});
+	}
+
+	/** Calls Better Auth directly, the way someone going around the pages would. */
+	api(
+		endpoint: string,
+		body: Record<string, unknown>,
+		headers: Record<string, string> = {}
+	): Promise<Reply> {
+		return this.#request(`/api/auth${endpoint}`, {
+			method: 'POST',
+			headers: { origin: this.#origin, 'content-type': 'application/json', ...headers },
+			body: JSON.stringify(body)
+		});
+	}
+
+	async isSignedIn(): Promise<boolean> {
+		return (await this.get('/o')).status === 200;
+	}
+
+	async #request(
+		target: string,
+		init: { method?: string; headers?: Record<string, string>; body?: string | URLSearchParams }
+	): Promise<Reply> {
+		const response = await fetch(new URL(target, this.#origin), {
+			...init,
+			redirect: 'manual',
+			headers: {
+				accept: 'text/html',
+				[ADDRESS_HEADER]: this.#address ?? `10.${[...randomBytes(3)].join('.')}`,
+				cookie: [...this.#cookies].map(([name, value]) => `${name}=${value}`).join('; '),
+				...init.headers
+			}
+		});
+		for (const cookie of response.headers.getSetCookie()) {
+			const [, name, value] = /^([^=]+)=([^;]*)/.exec(cookie) ?? [];
+			if (value) this.#cookies.set(name, value);
+			else this.#cookies.delete(name);
+		}
+		return {
+			status: response.status,
+			location: response.headers.get('location'),
+			body: await response.text()
+		};
+	}
+}
+
+export type Instance = Awaited<ReturnType<typeof startInstance>>;
+
+/** Runs the production build with a database of its own. */
+export async function startInstance(overrides: Record<string, string> = {}) {
+	const directory = await mkdtemp(path.join(tmpdir(), 'bub-test-'));
+	const file = path.join(directory, 'bub.db');
+	const port = await freePort();
+	const origin = `http://localhost:${port}`;
+
+	const server = spawn(process.execPath, ['build'], {
+		env: productionEnvironment({
+			DATABASE_URL: file,
+			ORIGIN: origin,
+			BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
+			PORT: String(port),
+			ADDRESS_HEADER,
+			...overrides
+		}),
+		stdio: 'pipe'
+	});
+	const exited = once(server, 'exit');
+
+	let output = '';
+	const listening = new Promise<void>((resolve) => {
+		for (const stream of [server.stdout, server.stderr]) {
+			stream.on('data', (chunk: Buffer) => {
+				output += chunk.toString();
+				if (output.includes('Listening on')) resolve();
+			});
+		}
+	});
+	const started = await Promise.race([listening.then(() => true), exited.then(() => false)]);
+	if (!started) {
+		await rm(directory, { recursive: true, force: true });
+		throw new Error(`The server didn't start.\n${output}`);
+	}
+
+	const db = new Database(file);
+
+	return {
+		db,
+		visitor: (address?: string) => new Visitor(origin, address),
+
+		async stop() {
+			db.close();
+			server.kill();
+			await exited;
+			await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+		},
+
+		/** Creates an account called `name` and returns it signed in. */
+		async signUp(name: string, invitation?: string): Promise<Visitor> {
+			const visitor = new Visitor(origin);
+			const reply = await visitor.submit(invitation ? `/signup?invite=${invitation}` : '/signup', {
+				name,
+				email: emailOf(name),
+				password: PASSWORD
+			});
+			expect(reply.status, `signing up ${name}`).toBe(303);
+			return visitor;
+		},
+
+		/** Creates an organization and returns its slug. */
+		async createOrganization(owner: Visitor, name: string): Promise<string> {
+			const reply = await owner.submit('/new', { name });
+			expect(reply.status, `creating ${name}`).toBe(303);
+			return reply.location!.replace('/o/', '');
+		},
+
+		/** Invites an address and returns the id in the invitation link. */
+		async invite(admin: Visitor, slug: string, email: string, role = 'viewer'): Promise<string> {
+			const reply = await admin.submit(`/o/${slug}/members?/invite`, { email, role });
+			expect(reply.status, `inviting ${email}`).toBe(200);
+			return db
+				.prepare<[string], { id: string }>(
+					"SELECT id FROM invitation WHERE email = ? AND status = 'pending'"
+				)
+				.get(email)!.id;
+		},
+
+		userId(name: string): string {
+			return db
+				.prepare<[string], { id: string }>('SELECT id FROM user WHERE email = ?')
+				.get(emailOf(name))!.id;
+		},
+
+		hasAccount(email: string): boolean {
+			return db.prepare('SELECT 1 FROM user WHERE email = ?').get(email) !== undefined;
+		}
+	};
+}
+
+export const emailOf = (name: string) => `${name.toLowerCase()}@example.com`;
+
+async function freePort(): Promise<number> {
+	const probe = createServer().listen(0);
+	await once(probe, 'listening');
+	const { port } = probe.address() as AddressInfo;
+	probe.close();
+	await once(probe, 'close');
+	return port;
+}

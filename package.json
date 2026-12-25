@@ -18,7 +18,8 @@
 		"format": "prettier --write .",
 		"db:generate": "drizzle-kit generate",
 		"db:studio": "drizzle-kit studio",
-		"auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes"
+		"auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes",
+		"test": "vitest run"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
@@ -29,6 +30,7 @@
 		"@types/better-sqlite3": "^9.6.0",
 		"@types/node": "^26",
 		"@types/nodemailer": "^8.0.2",
+		"@types/smtp-server": "^3.5.13",
 		"auth": "^1.7.25",
 		"aws4fetch": "^1.0.20",
 		"better-auth": "^1.7.25",
@@ -40,11 +42,13 @@
 		"globals": "^17.14.0",
 		"prettier": "^3.10.1",
 		"prettier-plugin-svelte": "^4.1.1",
+		"smtp-server": "^3.23.1",
 		"svelte": "^5.57.3",
 		"svelte-check": "^4.7.8",
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.72.2",
-		"vite": "^8.3.8"
+		"vite": "^8.3.8",
+		"vitest": "^5.1.2"
 	},
 	"dependencies": {
 		"better-sqlite3": "^13.2.0",
