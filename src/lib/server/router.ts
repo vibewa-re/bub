@@ -1,6 +1,6 @@
 import { ORIGIN } from '$app/env/private';
 import type { RequestEvent } from '@sveltejs/kit';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { click, domain, link, linkPath } from '#lib/server/db/schema.ts';
 import { trimSlashes } from '#lib/server/links.ts';
@@ -13,7 +13,11 @@ export function requestHostname(request: Request): string {
 }
 
 export function serveShortDomain(event: RequestEvent, hostname: string): Response {
-	const site = db.select().from(domain).where(eq(domain.hostname, hostname)).get();
+	const site = db
+		.select()
+		.from(domain)
+		.where(and(eq(domain.hostname, hostname), isNotNull(domain.verifiedAt)))
+		.get();
 	if (!site) return page(defaultNotFound);
 
 	const path = readPath(event.url.pathname);

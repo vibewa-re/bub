@@ -23,7 +23,11 @@
 				{:else}
 					<span class="hostname">{domain.hostname}</span>
 				{/if}
-				<span>{domain.links} {domain.links === 1 ? 'link' : 'links'}</span>
+				{#if domain.verified}
+					<span>{domain.links} {domain.links === 1 ? 'link' : 'links'}</span>
+				{:else}
+					<span>Not verified</span>
+				{/if}
 			</li>
 		{/each}
 	</ul>

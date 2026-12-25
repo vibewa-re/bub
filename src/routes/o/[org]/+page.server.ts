@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
 import { click, domain, link, linkPath } from '#lib/server/db/schema.ts';
@@ -23,5 +23,6 @@ export const load: PageServerLoad = async (event) => {
 		.orderBy(desc(link.createdAt))
 		.all();
 
-	return { links, hasDomain: (await db.$count(domain, eq(domain.organizationId, org.id))) > 0 };
+	const usable = and(eq(domain.organizationId, org.id), isNotNull(domain.verifiedAt));
+	return { links, hasDomain: (await db.$count(domain, usable)) > 0 };
 };

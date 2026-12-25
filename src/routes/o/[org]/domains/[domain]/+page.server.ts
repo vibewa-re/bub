@@ -1,10 +1,11 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
 import { parseWebUrl } from '#lib/server/links.ts';
+import { checkOwnership, ownershipRecord } from '#lib/server/ownership.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 function requireDomain(event: Pick<RequestEvent, 'locals' | 'params'>) {
@@ -19,11 +20,33 @@ function requireDomain(event: Pick<RequestEvent, 'locals' | 'params'>) {
 }
 
 export const load: PageServerLoad = (event) => {
-	const { hostname, notFoundMode, notFoundHtml, notFoundUrl } = requireDomain(event).domain;
-	return { hostname, notFound: { mode: notFoundMode, html: notFoundHtml, url: notFoundUrl } };
+	const { domain: found } = requireDomain(event);
+	return {
+		hostname: found.hostname,
+		/** The DNS record to add, as long as the domain isn't verified. */
+		record: found.verifiedAt ? null : ownershipRecord(found),
+		notFound: { mode: found.notFoundMode, html: found.notFoundHtml, url: found.notFoundUrl }
+	};
 };
 
 export const actions: Actions = {
+	verify: async (event) => {
+		const { domain: found } = requireDomain(event);
+		if (found.verifiedAt) return;
+
+		const problem = await checkOwnership(found);
+		if (problem) return fail(400, { message: problem });
+
+		const taken = db
+			.select({ id: domain.id })
+			.from(domain)
+			.where(and(eq(domain.hostname, found.hostname), isNotNull(domain.verifiedAt)))
+			.get();
+		if (taken && taken.id !== found.id) {
+			return fail(400, { message: 'Another organization here already uses this domain.' });
+		}
+		db.update(domain).set({ verifiedAt: new Date() }).where(eq(domain.id, found.id)).run();
+	},
 	save: async (event) => {
 		const { domain: found } = requireDomain(event);
 		const data = await event.request.formData();

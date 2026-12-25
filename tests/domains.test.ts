@@ -1,0 +1,107 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { startInstance, type Instance, type Visitor } from './support/instance.ts';
+
+let bub: Instance;
+const people = {} as Record<'owner' | 'squatter', Visitor>;
+
+beforeAll(async () => {
+	bub = await startInstance();
+	for (const name of ['owner', 'squatter'] as const) {
+		people[name] = await bub.signUp(name);
+		await bub.createOrganization(people[name], name);
+	}
+});
+afterAll(() => bub.stop());
+
+/** Adds a domain to someone's organization and returns the address of its page. */
+async function claim(name: keyof typeof people, hostname: string): Promise<string> {
+	const reply = await people[name].submit(`/o/${name}/domains`, { hostname });
+	expect(reply.status, `${name} claiming ${hostname}`).toBe(303);
+	return reply.location!;
+}
+
+const verify = (name: keyof typeof people, page: string) => people[name].submit(`${page}?/verify`);
+
+const recordFor = (page: string) => [`bub-verify=${page.split('/').pop()}`];
+
+/** Tries to put a link on a domain and tells whether that worked. */
+async function addLink(page: string): Promise<boolean> {
+	const domain = page.split('/').pop()!;
+	await people.owner.submit('/o/owner/links/new', {
+		domain,
+		destination: 'https://example.com/',
+		path: '/'
+	});
+	return bub.db.prepare('SELECT 1 FROM link WHERE domain_id = ?').get(domain) !== undefined;
+}
+
+test('a domain works only once its record is found', async () => {
+	const page = await claim('owner', 'new.example');
+	const [value] = recordFor(page);
+	const shown = (await people.owner.get(page)).body;
+	expect(shown).toContain('_bub.new.example');
+	expect(shown).toContain(value);
+
+	const refused = async (reason: string) => {
+		const reply = await verify('owner', page);
+		expect(reply.status).toBe(400);
+		expect(reply.body).toContain(reason);
+		expect(await addLink(page)).toBe(false);
+	};
+	await refused('There is no TXT record');
+	await bub.publish('_bub.new.example', 'ESERVFAIL');
+	await refused('failed (ESERVFAIL)');
+	await bub.publish('_bub.new.example', [['bub-verify='], [`${value}0`]]);
+	await refused('has a different value');
+	await bub.publish('new.example', [[value]]);
+	await refused('has a different value');
+
+	await bub.publish('_bub.new.example', [['v=spf1 -all'], [value.slice(0, 20), value.slice(20)]]);
+	expect(await verify('owner', page)).toMatchObject({ status: 200 });
+	expect(await addLink(page)).toBe(true);
+	expect(await bub.open('new.example', '/')).toMatchObject({ status: 302 });
+});
+
+test("an unverified domain doesn't show its 404 page", async () => {
+	const page = await claim('squatter', 'bank.example');
+	await people.squatter.submit(`${page}?/save`, { mode: 'html', html: 'Log in to your bank' });
+	expect((await bub.open('bank.example', '/')).body).toContain('There is no link here.');
+});
+
+describe('a domain claimed by several organizations', () => {
+	test('goes to the one its owner chose', async () => {
+		const squatted = await claim('squatter', 'shop.example');
+		const owned = await claim('owner', 'shop.example');
+		await bub.publish('_bub.shop.example', [recordFor(owned)]);
+
+		expect(await verify('squatter', squatted)).toMatchObject({ status: 400 });
+		expect(await verify('owner', owned)).toMatchObject({ status: 200 });
+		expect(await addLink(owned)).toBe(true);
+		expect(await bub.open('shop.example', '/')).toMatchObject({ status: 302 });
+	});
+
+	test("can't change hands while it is in use", async () => {
+		const early = await claim('squatter', 'busy.example');
+		const owned = await claim('owner', 'busy.example');
+		await bub.publish('_bub.busy.example', [recordFor(owned), recordFor(early)]);
+		expect(await verify('owner', owned)).toMatchObject({ status: 200 });
+
+		expect(await verify('squatter', early)).toMatchObject({ status: 400 });
+		await people.squatter.submit(`${early}?/delete`);
+		expect(
+			await people.squatter.submit('/o/squatter/domains', { hostname: 'busy.example' })
+		).toMatchObject({ status: 400 });
+
+		await people.owner.submit(`${owned}?/delete`);
+		const later = await claim('squatter', 'busy.example');
+		await bub.publish('_bub.busy.example', [recordFor(later)]);
+		expect(await verify('squatter', later)).toMatchObject({ status: 200 });
+	});
+});
+
+test('a domain can be added once per organization', async () => {
+	await claim('owner', 'twice.example');
+	expect(
+		await people.owner.submit('/o/owner/domains', { hostname: 'twice.example' })
+	).toMatchObject({ status: 400 });
+});

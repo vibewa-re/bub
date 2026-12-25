@@ -6,6 +6,10 @@ Organizations own domains, and domains hold links. Members are viewers, editors 
 
 The first account created on an instance becomes its administrator, so sign up before you share the address. Administrators can appoint others and decide in the instance settings whether everyone may create organizations, and who may sign up: anyone, only invited people, or only addresses at certain email domains. An invitation link always lets its recipient sign up. People join an existing organization through an invitation link from one of its admins.
 
+## Domains
+
+An organization has to prove that it owns a domain before the domain does anything: bub shows a TXT record to add to its DNS, and checks for it on request. This keeps organizations on the same instance from taking each other's domains. Names ending in `.localhost` are exempt.
+
 ## Email
 
 Email is optional and set up by an administrator under Instance settings, through an SMTP server, [Resend](https://resend.com) or Amazon SES. New settings take effect once the administrator enters a code that was sent through them. The credentials are stored encrypted with `BETTER_AUTH_SECRET`, so changing that secret means setting email up again.

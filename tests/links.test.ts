@@ -17,7 +17,7 @@ let counter = 0;
 
 /** Adds a domain that no other test uses. */
 async function addDomain() {
-	const hostname = `go${++counter}.example`;
+	const hostname = `go${++counter}.localhost`;
 	const reply = await owner.submit('/o/market/domains', { hostname });
 	expect(reply.status).toBe(303);
 	return { hostname, id: reply.location!.split('/').pop()! };
@@ -188,12 +188,12 @@ describe('an address without a link', () => {
 	});
 });
 
-test.each(['localhost', 'LOCALHOST', 'https://go.example', 'taken.example'])(
+test.each(['localhost', 'LOCALHOST', 'https://go.example', '192.0.2.1', 'taken.localhost'])(
 	"%s can't be added as a domain",
 	async (hostname) => {
 		const other = await bub.signUp(`Other${++counter}`);
 		const slug = await bub.createOrganization(other, `Other ${counter}`);
-		await owner.submit('/o/market/domains', { hostname: 'taken.example' });
+		await owner.submit('/o/market/domains', { hostname: 'taken.localhost' });
 
 		expect(await other.submit(`/o/${slug}/domains`, { hostname })).toMatchObject({ status: 400 });
 	}

@@ -45,10 +45,10 @@
 	<p>No links yet.</p>
 {:else if data.org.canAdmin}
 	<p>
-		Links live on a domain. <a href={resolve('/o/[org]/domains', { org })}>Add one</a> to start.
+		Links live on a domain. <a href={resolve('/o/[org]/domains', { org })}>Set one up</a> to start.
 	</p>
 {:else}
-	<p>An admin needs to add a domain before links can be created.</p>
+	<p>An admin needs to set up a domain before links can be created.</p>
 {/if}
 
 <style>

@@ -1,5 +1,12 @@
 import { sql } from 'drizzle-orm';
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import {
+	index,
+	integer,
+	primaryKey,
+	sqliteTable,
+	text,
+	uniqueIndex
+} from 'drizzle-orm/sqlite-core';
 import { organization } from './auth.schema';
 
 export * from './auth.schema';
@@ -28,6 +35,10 @@ export const settings = sqliteTable('settings', {
 	emailPending: text('email_pending')
 });
 
+/**
+ * An organization's claim to a hostname. Several may claim the same one, but only a single
+ * claim can be verified, and nothing is served for the others.
+ */
 export const domain = sqliteTable(
 	'domain',
 	{
@@ -35,7 +46,9 @@ export const domain = sqliteTable(
 		organizationId: text('organization_id')
 			.notNull()
 			.references(() => organization.id, { onDelete: 'cascade' }),
-		hostname: text('hostname').notNull().unique(),
+		hostname: text('hostname').notNull(),
+		/** When the organization proved that it owns the domain. Null until then. */
+		verifiedAt: integer('verified_at', { mode: 'timestamp_ms' }),
 		notFoundMode: text('not_found_mode', { enum: ['default', 'html', 'cloak'] })
 			.notNull()
 			.default('default'),
@@ -43,7 +56,12 @@ export const domain = sqliteTable(
 		notFoundUrl: text('not_found_url').notNull().default(''),
 		createdAt: createdAt()
 	},
-	(table) => [index('domain_organization_idx').on(table.organizationId)]
+	(table) => [
+		uniqueIndex('domain_organization_hostname_idx').on(table.organizationId, table.hostname),
+		uniqueIndex('domain_verified_hostname_idx')
+			.on(table.hostname)
+			.where(sql`${table.verifiedAt} is not null`)
+	]
 );
 
 export const link = sqliteTable(

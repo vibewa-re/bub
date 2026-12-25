@@ -1,10 +1,12 @@
+import { isIP } from 'node:net';
 import { fail, redirect } from '@sveltejs/kit';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, link, organization } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
 import { parseHostname } from '#lib/server/hostname.ts';
+import { isLocal } from '#lib/server/ownership.ts';
 import { appHostname } from '#lib/server/router.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -17,6 +19,7 @@ export const load: PageServerLoad = (event) => {
 			.select({
 				id: domain.id,
 				hostname: domain.hostname,
+				verified: isNotNull(domain.verifiedAt).mapWith(Boolean),
 				links: db.$count(link, eq(link.domainId, domain.id))
 			})
 			.from(domain)
@@ -33,20 +36,34 @@ export const actions: Actions = {
 		const input = text(await event.request.formData(), 'hostname');
 
 		const hostname = parseHostname(input);
-		if (!hostname) {
+		// An IP address has no DNS of its own, so nobody could prove that it's theirs.
+		if (!hostname || isIP(hostname)) {
 			return fail(400, { message: 'Enter a domain such as go.example.com.', hostname: input });
 		}
 		if (hostname === appHostname) {
 			return fail(400, { message: 'bub itself runs on that domain.', hostname: input });
 		}
 
+		const taken = db
+			.select({ organizationId: domain.organizationId })
+			.from(domain)
+			.where(and(eq(domain.hostname, hostname), isNotNull(domain.verifiedAt)))
+			.get();
+		if (taken && taken.organizationId !== org.id) {
+			return fail(400, { message: 'That domain is already in use.', hostname: input });
+		}
+
 		const added = db
 			.insert(domain)
-			.values({ organizationId: org.id, hostname })
+			.values({
+				organizationId: org.id,
+				hostname,
+				verifiedAt: isLocal(hostname) ? new Date() : null
+			})
 			.onConflictDoNothing()
 			.returning({ id: domain.id })
 			.get();
-		if (!added) return fail(400, { message: 'That domain is already in use.', hostname: input });
+		if (!added) return fail(400, { message: 'You already added that domain.', hostname: input });
 
 		redirect(303, `/o/${org.slug}/domains/${added.id}`);
 	}

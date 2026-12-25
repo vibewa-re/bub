@@ -49,7 +49,7 @@ function newest(table: 'domain' | 'link'): string {
 }
 
 async function addDomain(admin = owner, organization = slug): Promise<string> {
-	const hostname = `${unique('domain')}.example`;
+	const hostname = `${unique('domain')}.localhost`;
 	expect((await admin.submit(`/o/${organization}/domains`, { hostname })).status).toBe(303);
 	return newest('domain');
 }
@@ -163,6 +163,17 @@ const changes: Action[] = [
 		prepare: () => {
 			const hostname = `${unique('added')}.example`;
 			return Promise.resolve((person) => person.submit(`/o/${slug}/domains`, { hostname }));
+		}
+	},
+	{
+		name: 'verify a domain',
+		allowed: admins,
+		prepare: async () => {
+			const hostname = `${unique('claimed')}.example`;
+			expect((await owner.submit(`/o/${slug}/domains`, { hostname })).status).toBe(303);
+			const domain = newest('domain');
+			await bub.publish(`_bub.${hostname}`, [[`bub-verify=${domain}`]]);
+			return (person) => person.submit(`/o/${slug}/domains/${domain}?/verify`);
 		}
 	},
 	{

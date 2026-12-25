@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain } from '#lib/server/db/schema.ts';
@@ -12,7 +12,7 @@ export const load: PageServerLoad = (event) => {
 	const domains = db
 		.select({ id: domain.id, hostname: domain.hostname })
 		.from(domain)
-		.where(eq(domain.organizationId, org.id))
+		.where(and(eq(domain.organizationId, org.id), isNotNull(domain.verifiedAt)))
 		.orderBy(asc(domain.hostname))
 		.all();
 	if (domains.length === 0) redirect(303, `/o/${org.slug}/domains`);
@@ -28,7 +28,13 @@ export const actions: Actions = {
 		const owned = db
 			.select({ id: domain.id })
 			.from(domain)
-			.where(and(eq(domain.id, values.domain), eq(domain.organizationId, org.id)))
+			.where(
+				and(
+					eq(domain.id, values.domain),
+					eq(domain.organizationId, org.id),
+					isNotNull(domain.verifiedAt)
+				)
+			)
 			.get();
 		if (!owned) return fail(400, { message: 'Choose a domain.', values });
 

@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { request, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import Database from 'better-sqlite3';
 import { expect } from 'vitest';
 import { productionEnvironment } from './environment.ts';
@@ -97,9 +98,15 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	const port = await freePort();
 	const origin = `http://localhost:${port}`;
 
-	const server = spawn(process.execPath, ['build'], {
+	const dnsFile = path.join(directory, 'dns.json');
+	const dnsRecords: Record<string, string[][] | string> = {};
+	await writeFile(dnsFile, '{}');
+	const dnsStub = pathToFileURL(path.resolve('tests/support/dns.ts')).href;
+
+	const server = spawn(process.execPath, ['--import', dnsStub, 'build'], {
 		env: productionEnvironment({
 			DATABASE_URL: file,
+			TEST_DNS_FILE: dnsFile,
 			ORIGIN: origin,
 			BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
 			PORT: String(port),
@@ -130,6 +137,12 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	return {
 		db,
 		visitor: (address?: string) => new Visitor(origin, address),
+
+		/** Sets the TXT records of a name, each in the pieces DNS would send, or an error code. */
+		async publish(name: string, records: string[][] | string) {
+			dnsRecords[name] = records;
+			await writeFile(dnsFile, JSON.stringify(dnsRecords));
+		},
 
 		/** Opens an address on a short domain. Uses `node:http` because fetch controls the Host header. */
 		async open(
