@@ -1,3 +1,4 @@
+import type { LookupAddress } from 'node:dns';
 import dns, { Resolver } from 'node:dns/promises';
 
 const resolver = new Resolver({ timeout: 3000, tries: 2 });
@@ -19,51 +20,47 @@ export async function findZone(hostname: string) {
 }
 
 /**
- * Looks something up, and asks the hostname's own nameservers when that fails.
- * Resolvers remember for a while that a record was missing, so they would keep denying one
- * that was added right after bub first looked for it.
+ * A resolver that asks the hostname's own nameservers. Others remember old answers for a while,
+ * also that a record was missing, so they lag behind while someone sets up a domain.
  */
-async function lookUp<T>(
-	hostname: string,
-	usual: () => Promise<T>,
-	direct: (nameservers: Resolver) => Promise<T>
-): Promise<T> {
+async function nameserversOf(hostname: string): Promise<Resolver> {
+	const zone = await findZone(hostname);
+	const servers = zone?.nameservers.slice(0, 2) ?? [];
+	const addresses = await Promise.all(servers.map((name) => orNone(resolver.resolve4(name))));
+	if (addresses.flat().length === 0) throw new Error(`No nameservers found for ${hostname}`);
+	const nameservers = new Resolver({ timeout: 2000, tries: 1 });
+	nameservers.setServers(addresses.flat());
+	return nameservers;
+}
+
+/** The TXT records at a name that belongs to the hostname's domain. */
+export async function findTexts(hostname: string, name: string): Promise<string[][]> {
 	try {
-		return await usual();
+		return await resolver.resolveTxt(name);
 	} catch (cause) {
 		try {
-			const zone = await findZone(hostname);
-			const servers = zone?.nameservers.slice(0, 2) ?? [];
-			const addresses = await Promise.all(servers.map((name) => orNone(resolver.resolve4(name))));
-			if (addresses.flat().length === 0) throw cause;
-			const nameservers = new Resolver({ timeout: 2000, tries: 1 });
-			nameservers.setServers(addresses.flat());
-			return await direct(nameservers);
+			return await (await nameserversOf(hostname)).resolveTxt(name);
 		} catch {
 			throw cause;
 		}
 	}
 }
 
-/** The TXT records at a name below the hostname, or at the hostname itself. */
-export const findTexts = (hostname: string, name: string) =>
-	lookUp(
-		hostname,
-		() => resolver.resolveTxt(name),
-		(nameservers) => nameservers.resolveTxt(name)
-	);
+/** The addresses this server would normally use for a hostname. */
+export const usualAddresses = (hostname: string) => dns.lookup(hostname, { all: true });
 
-export const findAddresses = (hostname: string) =>
-	lookUp(
-		hostname,
-		() => dns.lookup(hostname, { all: true }),
-		async (nameservers) => {
-			// Nameservers only know their own domains, so an alias has to be followed here.
-			const [alias] = await orNone(nameservers.resolveCname(hostname));
-			if (alias) return dns.lookup(alias, { all: true });
-			const v4 = await orNone(nameservers.resolve4(hostname));
-			if (v4.length > 0) return v4.map((address) => ({ address, family: 4 }));
-			const v6 = await nameservers.resolve6(hostname);
-			return v6.map((address) => ({ address, family: 6 }));
-		}
-	);
+/** The addresses that the hostname's own nameservers give out right now. */
+export async function currentAddresses(hostname: string): Promise<LookupAddress[]> {
+	const nameservers = await nameserversOf(hostname);
+	// Nameservers only know their own domains, so an alias has to be followed here.
+	const [alias] = await orNone(nameservers.resolveCname(hostname));
+	if (alias) return usualAddresses(alias);
+	const [v4, v6] = await Promise.all([
+		orNone(nameservers.resolve4(hostname)),
+		orNone(nameservers.resolve6(hostname))
+	]);
+	return [
+		...v4.map((address) => ({ address, family: 4 })),
+		...v6.map((address) => ({ address, family: 6 }))
+	];
+}

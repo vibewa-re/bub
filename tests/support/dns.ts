@@ -1,18 +1,19 @@
 import dns, { Resolver } from 'node:dns/promises';
 import { readFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 
 /**
  * Loaded into the server under test: answers DNS lookups from a file instead of the internet.
  * It holds TXT, CNAME and NS records under their name, and lists the domains that lead here.
- * Names under `forgotten` are only known to nameservers that are asked directly, as if the
- * usual resolver remembered them from before they existed.
+ * For names under `outdated`, only nameservers that are asked directly know all that. The usual
+ * resolver still has an old address, or null if it remembers that there was nothing.
  */
 export type Records = {
 	txt: Record<string, string[][] | string>;
 	cname: Record<string, string[]>;
 	ns: Record<string, string[]>;
 	here: string[];
-	forgotten: string[];
+	outdated: Record<string, string | null>;
 };
 
 const read = () => JSON.parse(readFileSync(process.env.TEST_DNS_FILE!, 'utf8')) as Records;
@@ -20,17 +21,17 @@ const failure = (code: string) => Object.assign(new Error(code), { code });
 
 const NAMESERVER = '192.0.2.53';
 const askedDirectly = (resolver: Resolver) => resolver.getServers().includes(NAMESERVER);
-const forgets = (resolver: Resolver, name: string) =>
-	!askedDirectly(resolver) && read().forgotten.includes(name);
+const isOutdated = (resolver: Resolver, name: string) =>
+	!askedDirectly(resolver) && name in read().outdated;
 
 Resolver.prototype.resolveTxt = function (name) {
-	const answer = forgets(this, name) ? 'ENOTFOUND' : (read().txt[name] ?? 'ENOTFOUND');
+	const answer = isOutdated(this, name) ? 'ENOTFOUND' : (read().txt[name] ?? 'ENOTFOUND');
 	return typeof answer === 'string' ? Promise.reject(failure(answer)) : Promise.resolve(answer);
 };
 
 const listed = (type: 'cname' | 'ns') =>
 	function (this: Resolver, name: string) {
-		const answer = forgets(this, name) ? undefined : read()[type][name];
+		const answer = isOutdated(this, name) ? undefined : read()[type][name];
 		return answer ? Promise.resolve(answer) : Promise.reject(failure('ENODATA'));
 	};
 Resolver.prototype.resolveCname = listed('cname');
@@ -46,8 +47,9 @@ Resolver.prototype.resolve6 = (() =>
 	Promise.reject(failure('ENODATA'))) as typeof Resolver.prototype.resolve6;
 
 dns.lookup = ((name: string) => {
-	const { here, forgotten } = read();
-	return here.includes(name) && !forgotten.includes(name)
-		? Promise.resolve([{ address: '127.0.0.1', family: 4 }])
+	const { here, outdated } = read();
+	const address = name in outdated ? outdated[name] : here.includes(name) ? '127.0.0.1' : null;
+	return address
+		? Promise.resolve([{ address, family: isIP(address) }])
 		: Promise.reject(failure('ENOTFOUND'));
 }) as typeof dns.lookup;

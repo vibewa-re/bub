@@ -63,15 +63,20 @@ test('a domain works only once its record is found', async () => {
 	expect((await people.owner.get(page)).body).toContain(value);
 });
 
-test('records count even if the resolver remembers that they were missing', async () => {
-	const page = await claim('owner', 'go.late.example');
-	await bub.setDns('ns', 'late.example', ['ns1.dns.example']);
-	await bub.forget('go.late.example', '_bub.go.late.example');
+test.each([
+	{ known: 'nothing', hostname: 'go.late.example', address: null },
+	// Nothing listens there, like an IPv6 address on a server without IPv6.
+	{ known: 'an address that fails', hostname: 'go.moved.example', address: '::1' }
+])('new records count even if the resolver only knows $known', async ({ hostname, address }) => {
+	const page = await claim('owner', hostname);
+	await bub.setDns('ns', hostname.replace('go.', ''), ['ns1.dns.example']);
+	await bub.setOutdated(hostname, address);
+	await bub.setOutdated(`_bub.${hostname}`, null);
 	expect(await verify('owner', page)).toMatchObject({ status: 400 });
 	expect(await findings(page)).toContainEqual(finding(false));
 
-	await bub.publish('_bub.go.late.example', [recordFor(page)]);
-	await bub.pointHere('go.late.example');
+	await bub.publish(`_bub.${hostname}`, [recordFor(page)]);
+	await bub.pointHere(hostname);
 	expect(await verify('owner', page)).toMatchObject({ status: 200 });
 	expect(await findings(page)).toContainEqual(finding(true));
 });

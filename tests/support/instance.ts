@@ -100,7 +100,7 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	const origin = `http://localhost:${port}`;
 
 	const dnsFile = path.join(directory, 'dns.json');
-	const dnsRecords: Records = { txt: {}, cname: {}, ns: {}, here: [], forgotten: [] };
+	const dnsRecords: Records = { txt: {}, cname: {}, ns: {}, here: [], outdated: {} };
 	const writeDns = () => writeFile(dnsFile, JSON.stringify(dnsRecords));
 	await writeDns();
 	const dnsStub = pathToFileURL(path.resolve('tests/support/dns.ts')).href;
@@ -158,9 +158,9 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 			return writeDns();
 		},
 
-		/** Leaves names to the nameservers, as if the usual resolver remembered them as missing. */
-		forget(...names: string[]) {
-			dnsRecords.forgotten.push(...names);
+		/** Makes the usual resolver stick to an old address for a name, or to there being none. */
+		setOutdated(name: string, address: string | null) {
+			dnsRecords.outdated[name] = address;
 			return writeDns();
 		},
 

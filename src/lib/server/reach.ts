@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import type { LookupAddress } from 'node:dns';
 import { once } from 'node:events';
 import http, { type IncomingMessage } from 'node:http';
 import https from 'node:https';
 import { isIP } from 'node:net';
 import { ORIGIN } from '$app/env/private';
-import { findAddresses } from '#lib/server/dns.ts';
+import { currentAddresses, usualAddresses } from '#lib/server/dns.ts';
 import { shortUrl } from '#lib/short-url.ts';
 
 export const PROBE_PATH = '/.well-known/bub';
@@ -21,8 +22,19 @@ export const answerProbe = () =>
  * use, because comparing IP addresses goes wrong behind proxies.
  */
 export async function leadsHere(hostname: string): Promise<boolean> {
+	// The usual addresses can be outdated, or partly missing while a record is new.
+	return (
+		(await answersAt(hostname, usualAddresses)) || (await answersAt(hostname, currentAddresses))
+	);
+}
+
+async function answersAt(
+	hostname: string,
+	find: (hostname: string) => Promise<LookupAddress[]>
+): Promise<boolean> {
 	try {
-		const addresses = await findAddresses(hostname);
+		const addresses = await find(hostname);
+		if (addresses.length === 0) return false;
 		const url = new URL(shortUrl(ORIGIN, hostname, PROBE_PATH));
 		const request = (url.protocol === 'https:' ? https : http).request(url, {
 			method: 'HEAD',
