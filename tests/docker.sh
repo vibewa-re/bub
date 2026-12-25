@@ -5,8 +5,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 work=$(mktemp -d)
-sed 's/^\(\s*\)on_demand_tls {/\1local_certs\n&/' compose.yaml > "$work/compose.yaml"
+# Only this machine visits, and GitHub's runners already use port 443 on another local address.
+sed -e 's/^\(\s*\)on_demand_tls {/\1local_certs\n&/' \
+	-e 's/^\(\s*- \)\(80:80\|443:443\)/\1127.0.0.1:\2/' compose.yaml > "$work/compose.yaml"
 grep -q local_certs "$work/compose.yaml"
+grep -q 127.0.0.1:443:443 "$work/compose.yaml"
 cat > "$work/.env" <<ENV
 ORIGIN=https://bub.example.com
 BETTER_AUTH_SECRET=$(openssl rand -base64 32)
