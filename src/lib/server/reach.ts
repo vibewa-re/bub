@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import http, { type IncomingMessage } from 'node:http';
+import https from 'node:https';
 import { isIP } from 'node:net';
 import { ORIGIN } from '$app/env/private';
+import { findAddresses } from '#lib/server/dns.ts';
 import { shortUrl } from '#lib/short-url.ts';
 
 export const PROBE_PATH = '/.well-known/bub';
@@ -18,12 +22,21 @@ export const answerProbe = () =>
  */
 export async function leadsHere(hostname: string): Promise<boolean> {
 	try {
-		const response = await fetch(shortUrl(ORIGIN, hostname, PROBE_PATH), {
+		const addresses = await findAddresses(hostname);
+		const url = new URL(shortUrl(ORIGIN, hostname, PROBE_PATH));
+		const request = (url.protocol === 'https:' ? https : http).request(url, {
 			method: 'HEAD',
-			redirect: 'manual',
-			signal: AbortSignal.timeout(5000)
+			agent: false,
+			signal: AbortSignal.timeout(5000),
+			lookup: (_, { all }, done) => {
+				if (all) done(null, addresses);
+				else done(null, addresses[0].address, addresses[0].family);
+			}
 		});
-		return response.headers.get(HEADER) === instance;
+		request.end();
+		const [response] = (await once(request, 'response')) as [IncomingMessage];
+		response.resume();
+		return response.headers[HEADER] === instance;
 	} catch {
 		return false;
 	}

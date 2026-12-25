@@ -100,7 +100,7 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	const origin = `http://localhost:${port}`;
 
 	const dnsFile = path.join(directory, 'dns.json');
-	const dnsRecords: Records = { txt: {}, cname: {}, ns: {}, here: [] };
+	const dnsRecords: Records = { txt: {}, cname: {}, ns: {}, here: [], forgotten: [] };
 	const writeDns = () => writeFile(dnsFile, JSON.stringify(dnsRecords));
 	await writeDns();
 	const dnsStub = pathToFileURL(path.resolve('tests/support/dns.ts')).href;
@@ -155,6 +155,12 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 		/** Makes a domain lead to this machine, for lookups by the server. */
 		pointHere(hostname: string) {
 			dnsRecords.here.push(hostname);
+			return writeDns();
+		},
+
+		/** Leaves names to the nameservers, as if the usual resolver remembered them as missing. */
+		forget(...names: string[]) {
+			dnsRecords.forgotten.push(...names);
 			return writeDns();
 		},
 

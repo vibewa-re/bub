@@ -34,6 +34,8 @@
 	--button-text: #ffffff;
 	--field-border: #a3a3c7;
 	--line: #dcdcec;
+	--muted: #f1f1f7;
+	--success: #0a7a3d;
 
 	color: var(--text);
 	background: var(--surface);

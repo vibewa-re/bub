@@ -60,6 +60,20 @@ test('a domain works only once its record is found', async () => {
 	expect(await verify('owner', page)).toMatchObject({ status: 200 });
 	expect(await addLink(page)).toBe(true);
 	expect(await bub.open('new.example', '/')).toMatchObject({ status: 302 });
+	expect((await people.owner.get(page)).body).toContain(value);
+});
+
+test('records count even if the resolver remembers that they were missing', async () => {
+	const page = await claim('owner', 'go.late.example');
+	await bub.setDns('ns', 'late.example', ['ns1.dns.example']);
+	await bub.forget('go.late.example', '_bub.go.late.example');
+	expect(await verify('owner', page)).toMatchObject({ status: 400 });
+	expect(await findings(page)).toContainEqual(finding(false));
+
+	await bub.publish('_bub.go.late.example', [recordFor(page)]);
+	await bub.pointHere('go.late.example');
+	expect(await verify('owner', page)).toMatchObject({ status: 200 });
+	expect(await findings(page)).toContainEqual(finding(true));
 });
 
 /** What bub finds out about a domain. It arrives after the page itself, on lines of its own. */

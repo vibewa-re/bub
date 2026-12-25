@@ -31,7 +31,7 @@ export const load: PageServerLoad = (event) => {
 		setup: isLocal(found.hostname)
 			? null
 			: {
-					ownership: found.verifiedAt ? null : ownershipRecord(found),
+					ownership: ownershipRecord(found),
 					address: addressRecord(found.hostname),
 					link: shortUrl(ORIGIN, found.hostname, ''),
 					// Not awaited, so a domain that doesn't answer can't hold up the page.

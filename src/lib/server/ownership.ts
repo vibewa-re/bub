@@ -1,6 +1,4 @@
-import { Resolver } from 'node:dns/promises';
-
-const resolver = new Resolver({ timeout: 3000, tries: 2 });
+import { findTexts } from '#lib/server/dns.ts';
 
 /** These names always lead to the visitor's own machine, so there is no owner to ask. */
 export const isLocal = (hostname: string) => hostname.endsWith('.localhost');
@@ -18,7 +16,7 @@ export async function checkOwnership(claim: { id: string; hostname: string }) {
 	const { name, value } = ownershipRecord(claim);
 	let records: string[][];
 	try {
-		records = await resolver.resolveTxt(name);
+		records = await findTexts(claim.hostname, name);
 	} catch (cause) {
 		const { code } = cause as NodeJS.ErrnoException;
 		return code === 'ENOTFOUND' || code === 'ENODATA'

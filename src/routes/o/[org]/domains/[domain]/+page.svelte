@@ -20,7 +20,7 @@
 
 {#if data.setup}
 	<div class="setup">
-		<DomainSetup {...data.setup} message={form?.message} />
+		<DomainSetup {...data.setup} verified={data.verified} message={form?.message} />
 	</div>
 {/if}
 
