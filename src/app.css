@@ -1,0 +1,175 @@
+@import '@fontsource-variable/gabarito';
+
+:root {
+	--blue: #1010e8;
+	--navy: #0b0b3b;
+	--yellow: #ffe14d;
+
+	/* Public pages: white on blue. `.app` below swaps these for the signed-in screens. */
+	--surface: var(--blue);
+	--text: #ffffff;
+	--faded: #9c9cff;
+	--signal: var(--yellow);
+	--button: #ffffff;
+	--button-hover: var(--yellow);
+	--button-text: var(--blue);
+	--field-border: transparent;
+	--gutter: clamp(1.25rem, 3.5vw, 3.5rem);
+
+	color-scheme: light;
+	font-family: 'Gabarito Variable', system-ui, sans-serif;
+	font-size: 112.5%;
+	line-height: 1.4;
+	color: var(--text);
+	background: var(--surface);
+}
+
+.app {
+	--surface: #ffffff;
+	--text: var(--navy);
+	--faded: #5d5d85;
+	--signal: #c4123a;
+	--button: var(--blue);
+	--button-hover: var(--navy);
+	--button-text: #ffffff;
+	--field-border: #a3a3c7;
+	--line: #dcdcec;
+
+	color: var(--text);
+	background: var(--surface);
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+	margin: 0;
+}
+
+a {
+	color: inherit;
+	text-underline-offset: 0.18em;
+	text-decoration-thickness: 0.08em;
+}
+
+a:hover {
+	text-decoration-thickness: 0.16em;
+}
+
+button,
+input,
+select,
+textarea {
+	font: inherit;
+}
+
+:focus-visible {
+	outline: 3px solid var(--button-hover);
+	outline-offset: 3px;
+}
+
+::selection {
+	color: var(--blue);
+	background: var(--yellow);
+}
+
+.button {
+	display: inline-block;
+	justify-self: start;
+	padding: 0.7em 1.5em 0.75em;
+	border: 0;
+	border-radius: 0.5rem;
+	font-weight: 700;
+	line-height: 1.2;
+	text-align: center;
+	text-decoration: none;
+	color: var(--button-text);
+	background: var(--button);
+	cursor: pointer;
+}
+
+.button:hover {
+	background: var(--button-hover);
+}
+
+.button:disabled {
+	opacity: 0.6;
+	cursor: progress;
+}
+
+.text-button {
+	flex: none;
+	justify-self: start;
+	padding: 0;
+	border: 0;
+	color: inherit;
+	text-decoration: underline;
+	text-decoration-thickness: 0.08em;
+	text-underline-offset: 0.18em;
+	background: none;
+	cursor: pointer;
+}
+
+.text-button:hover {
+	text-decoration-thickness: 0.16em;
+}
+
+.form {
+	display: grid;
+	gap: 1.25rem;
+}
+
+.field {
+	display: grid;
+	gap: 0.35rem;
+	font-weight: 500;
+}
+
+.field :is(input, select, textarea),
+.input {
+	width: 100%;
+	min-width: 0;
+	padding: 0.7em 0.85em;
+	border: 1px solid var(--field-border);
+	border-radius: 0.5rem;
+	font-weight: 400;
+	color: var(--navy);
+	background: #ffffff;
+}
+
+.fieldset {
+	display: grid;
+	gap: 0.6rem;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+}
+
+.fieldset legend {
+	padding: 0 0 0.6rem;
+	font-size: 1.35rem;
+	font-weight: 600;
+}
+.choice {
+	display: flex;
+	gap: 0.6rem;
+	align-items: baseline;
+}
+
+.choice input {
+	accent-color: var(--blue);
+}
+
+small {
+	font-size: 0.875rem;
+	font-weight: 400;
+}
+
+.error {
+	font-weight: 500;
+	color: var(--signal);
+}
+
+.error:empty {
+	display: none;
+}

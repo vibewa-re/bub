@@ -1,0 +1,179 @@
+import { ORIGIN, BETTER_AUTH_SECRET } from '$app/env/private';
+import type { RequestEvent } from '@sveltejs/kit';
+import { betterAuth } from 'better-auth/minimal';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { APIError } from 'better-auth/api';
+import { parseSetCookieHeader, toCookieOptions } from 'better-auth/cookies';
+import { organization } from 'better-auth/plugins/organization';
+import { adminAc, memberAc } from 'better-auth/plugins/organization/access';
+import { eq } from 'drizzle-orm';
+import { db } from '#lib/server/db/index.ts';
+import { user } from '#lib/server/db/schema.ts';
+import { isEmailOn } from '#lib/server/email/config.ts';
+import { sendEmailInBackground } from '#lib/server/email/deliver.ts';
+import {
+	existingAccountMessage,
+	passwordResetMessage,
+	verificationMessage
+} from '#lib/server/email/messages.ts';
+import { canCreateOrganization } from '#lib/server/settings.ts';
+import { signupRefusal } from '#lib/server/signup.ts';
+
+/** Set by the server hook on every request, so a client-sent value never survives. */
+export const CLIENT_IP_HEADER = 'x-bub-client-ip';
+
+/** Carries the id of the invitation someone signs up with. */
+export const INVITE_HEADER = 'x-bub-invite';
+
+const createAuth = (withEmail: boolean) =>
+	betterAuth({
+		baseURL: ORIGIN,
+		secret: BETTER_AUTH_SECRET,
+		database: drizzleAdapter(db, { provider: 'sqlite' }),
+		emailAndPassword: {
+			enabled: true,
+			requireEmailVerification: withEmail,
+			revokeSessionsOnPasswordReset: true,
+			sendResetPassword: withEmail
+				? ({ user, token }) => {
+						sendEmailInBackground(passwordResetMessage(user.email, token));
+						return Promise.resolve();
+					}
+				: undefined,
+			// The link was sent to the address, so using it proves the address too.
+			onPasswordReset: ({ user: { id } }) => {
+				db.update(user).set({ emailVerified: true }).where(eq(user.id, id)).run();
+				return Promise.resolve();
+			},
+			onExistingUserSignUp: ({ user }) => {
+				sendEmailInBackground(existingAccountMessage(user.email));
+				return Promise.resolve();
+			}
+		},
+		emailVerification: {
+			sendOnSignIn: withEmail,
+			autoSignInAfterVerification: true,
+			sendVerificationEmail: withEmail
+				? ({ user, url }) => {
+						sendEmailInBackground(verificationMessage(user.email, url));
+						return Promise.resolve();
+					}
+				: undefined
+		},
+		rateLimit: {
+			// Off by default unless NODE_ENV is "production", which `node build` doesn't set.
+			enabled: true,
+			// Every signup sends an email to an address the visitor chooses.
+			customRules: withEmail ? { '/sign-up/email': { window: 60, max: 5 } } : undefined
+		},
+		advanced: { ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] } },
+		user: {
+			additionalFields: {
+				/** Administers the whole instance, unlike the `admin` role inside an organization. */
+				isAdmin: { type: 'boolean', required: true, defaultValue: false, input: false }
+			}
+		},
+		databaseHooks: {
+			user: {
+				create: {
+					before: async (data, context) => {
+						// Whoever sets up the instance signs up first and administers it.
+						const isAdmin = (await db.$count(user)) === 0;
+						const refusal =
+							!isAdmin && signupRefusal(data.email, context?.headers?.get(INVITE_HEADER) ?? null);
+						if (refusal) {
+							// Not a 403: while addresses need verifying, Better Auth reports those as success.
+							throw APIError.from('UNPROCESSABLE_ENTITY', {
+								code: refusal,
+								message: messages[refusal]
+							});
+						}
+						return { data: { ...data, isAdmin } };
+					}
+				}
+			}
+		},
+		plugins: [
+			organization({
+				creatorRole: 'admin',
+				allowUserToCreateOrganization: (user) =>
+					Promise.resolve(canCreateOrganization(user as { isAdmin?: boolean })),
+				invitationExpiresIn: 7 * 24 * 60 * 60,
+				cancelPendingInvitationsOnReInvite: true,
+				roles: { admin: adminAc, editor: memberAc, viewer: memberAc }
+			})
+		]
+	});
+
+export const auth = createAuth(false);
+const authWithEmail = createAuth(true);
+
+/**
+ * The instance that signs people up and in. Better Auth fixes at startup whether addresses
+ * need verifying, but administrators can turn email on and off while bub runs.
+ */
+export const currentAuth = () => (isEmailOn() ? authWithEmail : auth);
+
+const messages: Record<string, string> = {
+	INVALID_EMAIL: 'Enter a valid email address.',
+	INVALID_EMAIL_OR_PASSWORD: 'Wrong email or password.',
+	USER_ALREADY_EXISTS: 'That email already has an account.',
+	USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: 'That email already has an account.',
+	PASSWORD_TOO_SHORT: 'Use at least 8 characters for your password.',
+	PASSWORD_TOO_LONG: 'Use at most 128 characters for your password.',
+	VALIDATION_ERROR: 'Enter a valid email address.',
+	EMAIL_NOT_VERIFIED: "Your email address isn't confirmed yet. Open the link we just sent you.",
+	INVALID_TOKEN: 'This link has expired or was already used. Ask for a new one.',
+	SIGNUP_NEEDS_INVITATION: 'You need an invitation for this email address to sign up.',
+	SIGNUP_DOMAIN_NOT_ALLOWED: "Email addresses at that domain can't sign up here."
+};
+
+/**
+ * Calls a Better Auth endpoint on behalf of a form and applies its cookies.
+ * Goes through `auth.handler` because `auth.api` calls skip rate limiting.
+ */
+export async function postAuth(
+	event: RequestEvent,
+	path:
+		| '/sign-in/email'
+		| '/sign-up/email'
+		| '/sign-out'
+		| '/request-password-reset'
+		| '/reset-password',
+	body: Record<string, string> = {},
+	extraHeaders: Record<string, string> = {}
+): Promise<{ status: number; message: string } | null> {
+	const headers = new Headers(event.request.headers);
+	headers.delete('content-length');
+	headers.set('content-type', 'application/json');
+	for (const [name, value] of Object.entries(extraHeaders)) headers.set(name, value);
+
+	const response = await currentAuth().handler(
+		new Request(`${ORIGIN}/api/auth${path}`, {
+			method: 'POST',
+			headers,
+			body: JSON.stringify(body)
+		})
+	);
+
+	const setCookie = response.headers.get('set-cookie');
+	if (setCookie) {
+		for (const [name, cookie] of parseSetCookieHeader(setCookie)) {
+			event.cookies.set(name, cookie.value, {
+				...toCookieOptions(cookie),
+				path: cookie.path || '/'
+			});
+		}
+	}
+
+	if (response.ok) return null;
+	if (response.status === 429) {
+		return { status: 429, message: 'Too many attempts. Wait a minute and try again.' };
+	}
+
+	const { code } = (await response.json().catch(() => ({}))) as { code?: string };
+	return {
+		status: response.status,
+		message: messages[code ?? ''] ?? 'Something went wrong. Try again.'
+	};
+}

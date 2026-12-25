@@ -1,0 +1,83 @@
+import { ORIGIN } from '$app/env/private';
+import type { Email } from './deliver';
+
+export const testMessage = (to: string, code: string) =>
+	compose(to, `${code} is your bub code`, [
+		`Enter ${code} in the email settings to turn email on.`
+	]);
+
+export const verificationMessage = (to: string, url: string) =>
+	compose(
+		to,
+		'Confirm your email address',
+		['Open this link within an hour to confirm your address and log in.'],
+		{ label: 'Confirm address', url },
+		"If you didn't sign up, ignore this message and don't open the link."
+	);
+
+export const existingAccountMessage = (to: string) =>
+	compose(
+		to,
+		'You already have an account',
+		['Someone, probably you, tried to sign up with this address. It already has an account.'],
+		{ label: 'Log in', url: `${ORIGIN}/login` }
+	);
+
+export const passwordResetMessage = (to: string, token: string) =>
+	compose(
+		to,
+		'Reset your password',
+		['Open this link within an hour to choose a new password.'],
+		{ label: 'Choose a new password', url: `${ORIGIN}/reset?token=${encodeURIComponent(token)}` },
+		"If you didn't ask for this, ignore this message. Your password stays the same."
+	);
+
+export const invitationMessage = (
+	to: string,
+	invitation: { id: string; role: string; organization: string; inviter: string }
+) =>
+	compose(
+		to,
+		`Join ${invitation.organization}`,
+		[
+			`${invitation.inviter} invited you to join ${invitation.organization} as ${
+				invitation.role === 'viewer' ? 'a' : 'an'
+			} ${invitation.role}. The link works for 7 days.`
+		],
+		{ label: 'Open invitation', url: `${ORIGIN}/invite/${invitation.id}` }
+	);
+
+function compose(
+	to: string,
+	subject: string,
+	paragraphs: string[],
+	action?: { label: string; url: string },
+	footer?: string
+): Email {
+	const text = [...paragraphs, action?.url, footer].filter(Boolean).join('\n\n');
+	const paragraph = (content: string) => `<p style="margin:0 0 20px">${content}</p>`;
+	const html = [
+		'<!doctype html><html lang="en"><meta charset="utf-8">',
+		'<body style="margin:0;padding:32px 20px;font:16px/1.5 system-ui,sans-serif;color:#0b0b3b">',
+		'<div style="max-width:480px">',
+		`<h1 style="margin:0 0 20px;font-size:24px;line-height:1.2">${escape(subject)}</h1>`,
+		...paragraphs.map((content) => paragraph(escape(content))),
+		action &&
+			paragraph(
+				`<a href="${escape(action.url)}" style="display:inline-block;padding:12px 24px;border-radius:8px;font-weight:700;text-decoration:none;color:#ffffff;background:#1010e8">${escape(action.label)}</a>`
+			),
+		footer && paragraph(escape(footer)),
+		'</div></body></html>'
+	]
+		.filter(Boolean)
+		.join('');
+	return { to, subject, text, html };
+}
+
+function escape(value: string): string {
+	return value
+		.replaceAll('&', '&amp;')
+		.replaceAll('<', '&lt;')
+		.replaceAll('>', '&gt;')
+		.replaceAll('"', '&quot;');
+}

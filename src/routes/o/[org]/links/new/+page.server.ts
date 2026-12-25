@@ -1,0 +1,40 @@
+import { fail, redirect } from '@sveltejs/kit';
+import { and, asc, eq } from 'drizzle-orm';
+import { requireMember } from '#lib/server/access.ts';
+import { db } from '#lib/server/db/index.ts';
+import { domain } from '#lib/server/db/schema.ts';
+import { text } from '#lib/server/form.ts';
+import { readLinkForm, saveLink } from '#lib/server/links.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = (event) => {
+	const org = requireMember(event, 'editor');
+	const domains = db
+		.select({ id: domain.id, hostname: domain.hostname })
+		.from(domain)
+		.where(eq(domain.organizationId, org.id))
+		.orderBy(asc(domain.hostname))
+		.all();
+	if (domains.length === 0) redirect(303, `/o/${org.slug}/domains`);
+	return { domains };
+};
+
+export const actions: Actions = {
+	default: async (event) => {
+		const org = requireMember(event, 'editor');
+		const data = await event.request.formData();
+		const values = { ...readLinkForm(data), domain: text(data, 'domain') };
+
+		const owned = db
+			.select({ id: domain.id })
+			.from(domain)
+			.where(and(eq(domain.id, values.domain), eq(domain.organizationId, org.id)))
+			.get();
+		if (!owned) return fail(400, { message: 'Choose a domain.', values });
+
+		const error = saveLink(owned.id, null, values);
+		if (error) return fail(400, { ...error, values });
+
+		redirect(303, `/o/${org.slug}`);
+	}
+};

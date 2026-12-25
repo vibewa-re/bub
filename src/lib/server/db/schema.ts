@@ -1,0 +1,98 @@
+import { sql } from 'drizzle-orm';
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { organization } from './auth.schema';
+
+export * from './auth.schema';
+
+const id = () =>
+	text('id')
+		.primaryKey()
+		.$defaultFn(() => crypto.randomUUID());
+
+const createdAt = () =>
+	integer('created_at', { mode: 'timestamp_ms' })
+		.notNull()
+		.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`);
+
+/** Instance-wide settings, always the single row with id 1. */
+export const settings = sqliteTable('settings', {
+	id: integer('id').primaryKey(),
+	allowOrganizationCreation: integer('allow_organization_creation', { mode: 'boolean' }).notNull(),
+	signupMode: text('signup_mode', { enum: ['open', 'invite', 'domains'] })
+		.notNull()
+		.default('open'),
+	signupDomains: text('signup_domains', { mode: 'json' }).$type<string[]>().notNull().default([]),
+	/** The active email settings, encrypted because they hold credentials. Null means email is off. */
+	email: text('email'),
+	/** Email settings waiting for an administrator to confirm that a message arrived. */
+	emailPending: text('email_pending')
+});
+
+export const domain = sqliteTable(
+	'domain',
+	{
+		id: id(),
+		organizationId: text('organization_id')
+			.notNull()
+			.references(() => organization.id, { onDelete: 'cascade' }),
+		hostname: text('hostname').notNull().unique(),
+		notFoundMode: text('not_found_mode', { enum: ['default', 'html', 'cloak'] })
+			.notNull()
+			.default('default'),
+		notFoundHtml: text('not_found_html').notNull().default(''),
+		notFoundUrl: text('not_found_url').notNull().default(''),
+		createdAt: createdAt()
+	},
+	(table) => [index('domain_organization_idx').on(table.organizationId)]
+);
+
+export const link = sqliteTable(
+	'link',
+	{
+		id: id(),
+		domainId: text('domain_id')
+			.notNull()
+			.references(() => domain.id, { onDelete: 'cascade' }),
+		destination: text('destination').notNull(),
+		indexable: integer('indexable', { mode: 'boolean' }).notNull().default(false),
+		createdAt: createdAt()
+	},
+	(table) => [index('link_domain_idx').on(table.domainId)]
+);
+
+/**
+ * Every path a link answers to. Position 0 is the main path, the rest are aliases.
+ * Paths have no leading slash, so the domain's index link has the path ''.
+ */
+export const linkPath = sqliteTable(
+	'link_path',
+	{
+		domainId: text('domain_id')
+			.notNull()
+			.references(() => domain.id, { onDelete: 'cascade' }),
+		path: text('path').notNull(),
+		linkId: text('link_id')
+			.notNull()
+			.references(() => link.id, { onDelete: 'cascade' }),
+		position: integer('position').notNull()
+	},
+	(table) => [
+		primaryKey({ columns: [table.domainId, table.path] }),
+		index('link_path_link_idx').on(table.linkId, table.position)
+	]
+);
+
+export const click = sqliteTable(
+	'click',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		linkId: text('link_id')
+			.notNull()
+			.references(() => link.id, { onDelete: 'cascade' }),
+		path: text('path').notNull(),
+		referrer: text('referrer'),
+		userAgent: text('user_agent'),
+		createdAt: createdAt()
+	},
+	(table) => [index('click_link_path_idx').on(table.linkId, table.path)]
+);

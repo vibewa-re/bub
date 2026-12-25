@@ -1,0 +1,77 @@
+import { fail } from '@sveltejs/kit';
+import { and, asc, eq, ne } from 'drizzle-orm';
+import { requireInstanceAdmin } from '#lib/server/access.ts';
+import { db } from '#lib/server/db/index.ts';
+import { user } from '#lib/server/db/schema.ts';
+import { getEmailConfig, isEmailOn } from '#lib/server/email/config.ts';
+import { text } from '#lib/server/form.ts';
+import { parseHostname } from '#lib/server/hostname.ts';
+import { getSettings, saveSettings } from '#lib/server/settings.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals }) => {
+	const current = requireInstanceAdmin(locals);
+	const { allowOrganizationCreation, signupMode, signupDomains } = getSettings();
+	const email = await getEmailConfig();
+	return {
+		settings: { allowOrganizationCreation, signupMode, signupDomains },
+		emailOn: isEmailOn(),
+		emailProvider: email?.provider ?? null,
+		admins: db
+			.select({ id: user.id, name: user.name, email: user.email })
+			.from(user)
+			.where(eq(user.isAdmin, true))
+			.orderBy(asc(user.name))
+			.all()
+			.map((admin) => ({ ...admin, isSelf: admin.id === current.id }))
+	};
+};
+
+export const actions: Actions = {
+	save: async ({ locals, request }) => {
+		requireInstanceAdmin(locals);
+		const data = await request.formData();
+		const allowOrganizationCreation = data.has('allowOrganizationCreation');
+		const signupMode = text(data, 'signupMode');
+
+		if (signupMode === 'domains') {
+			const inputs = text(data, 'signupDomains')
+				.split(/[\s,]+/)
+				.filter(Boolean);
+			if (inputs.length === 0) return fail(400, { settingsMessage: 'Enter at least one domain.' });
+
+			const signupDomains = new Set<string>();
+			for (const input of inputs) {
+				const domain = parseHostname(input.replace(/^@/, ''));
+				if (!domain) return fail(400, { settingsMessage: `${input} isn't an email domain.` });
+				signupDomains.add(domain);
+			}
+			saveSettings({
+				allowOrganizationCreation,
+				signupMode,
+				signupDomains: [...signupDomains]
+			});
+		} else if (signupMode === 'open' || signupMode === 'invite') {
+			saveSettings({ allowOrganizationCreation, signupMode });
+		} else {
+			return fail(400, { settingsMessage: 'Choose who can sign up.' });
+		}
+	},
+	add: async ({ locals, request }) => {
+		requireInstanceAdmin(locals);
+		const email = text(await request.formData(), 'email')
+			.trim()
+			.toLowerCase();
+		const { changes } = db.update(user).set({ isAdmin: true }).where(eq(user.email, email)).run();
+		if (changes === 0) return fail(400, { message: 'No account uses that email.', email });
+	},
+	remove: async ({ locals, request }) => {
+		const current = requireInstanceAdmin(locals);
+		const id = text(await request.formData(), 'user');
+		// Nobody can remove themselves, so an instance always keeps an administrator.
+		db.update(user)
+			.set({ isAdmin: false })
+			.where(and(eq(user.id, id), ne(user.id, current.id)))
+			.run();
+	}
+};
