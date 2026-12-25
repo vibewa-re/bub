@@ -90,7 +90,7 @@ test('bub tells whether a domain leads to it', async () => {
 describe('bub recognizes Cloudflare', () => {
 	const cloudflare = ['kay.ns.cloudflare.com', 'robert.ns.cloudflare.com'];
 
-	test.each([
+	test.each<{ hostname: string; ns: Record<string, string[]>; zone: string | null }>([
 		{ hostname: 'direct.example', ns: { 'direct.example': cloudflare }, zone: 'direct.example' },
 		{ hostname: 'go.eu.above.example', ns: { 'above.example': cloudflare }, zone: 'above.example' },
 		{ hostname: 'go.other.example', ns: { 'other.example': ['ns1.dns.example'] }, zone: null },
@@ -101,8 +101,7 @@ describe('bub recognizes Cloudflare', () => {
 		},
 		{ hostname: 'go.unknown.example', ns: {}, zone: null }
 	])('$hostname: $zone', async ({ hostname, ns, zone }) => {
-		for (const [name, servers] of Object.entries<string[]>(ns))
-			await bub.setDns('ns', name, servers);
+		for (const [name, servers] of Object.entries(ns)) await bub.setDns('ns', name, servers);
 		expect(await findings(await claim('owner', hostname))).toContainEqual(finding(zone));
 	});
 
