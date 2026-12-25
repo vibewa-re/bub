@@ -18,7 +18,11 @@ compose() {
 }
 finish() {
 	local status=$?
-	[ $status = 0 ] || compose logs
+	if [ $status != 0 ]; then
+		echo 'Programs using the ports:'
+		sudo -n ss -tulnp '( sport = :80 or sport = :443 or sport = :3000 )' || true
+		compose logs
+	fi
 	compose down --volumes
 	rm -r "$work"
 	exit $status
