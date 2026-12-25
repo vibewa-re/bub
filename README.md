@@ -14,7 +14,7 @@ With email on, everyone has to confirm their address before they can log in, inc
 
 ## Development
 
-Requires Node.js 22.17 or newer.
+Requires Node.js 22.18 or newer.
 
 ```sh
 npm install
