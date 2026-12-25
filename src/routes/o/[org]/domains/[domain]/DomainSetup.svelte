@@ -9,6 +9,7 @@
 		ownership,
 		address,
 		leadsHere,
+		cloudflareZone,
 		link,
 		message
 	}: {
@@ -17,6 +18,8 @@
 		/** The record that sends visitors here, or null when bub runs on localhost. */
 		address: (DnsRecord & { type: string }) | null;
 		leadsHere: Promise<boolean>;
+		/** The domain to open in Cloudflare, or null when its DNS is managed elsewhere. */
+		cloudflareZone: Promise<string | null>;
 		link: string;
 		message?: string;
 	} = $props();
@@ -25,6 +28,7 @@
 	let probing = $state(true);
 	/** The latest answer, which stays on screen while bub checks again. */
 	let reached = $state<boolean | null>(null);
+	let zone = $state<string | null>(null);
 
 	$effect(() => {
 		let current = true;
@@ -35,6 +39,10 @@
 			probing = false;
 		});
 		return () => (current = false);
+	});
+
+	$effect(() => {
+		void cloudflareZone.then((answer) => (zone = answer));
 	});
 </script>
 
@@ -99,9 +107,21 @@
 				{/if}
 			</p>
 		</section>
-		<button class="button" disabled={submitting || probing}>
-			{submitting || probing ? 'Checking…' : 'Check again'}
-		</button>
+		<div class="actions">
+			<button class="button" disabled={submitting || probing}>
+				{submitting || probing ? 'Checking…' : 'Check again'}
+			</button>
+			{#if zone && (ownership || address)}
+				<a
+					class="button"
+					href="https://dash.cloudflare.com/?to=/:account/{zone}/dns/records"
+					target="_blank"
+					rel="noreferrer"
+				>
+					Open in Cloudflare
+				</a>
+			{/if}
+		</div>
 	</form>
 {:else}
 	<p role="status">
@@ -112,6 +132,12 @@
 <style>
 	section {
 		margin-bottom: 2.5rem;
+	}
+
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 1rem;
 	}
 
 	small {

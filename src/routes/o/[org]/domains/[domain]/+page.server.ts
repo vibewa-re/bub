@@ -2,6 +2,7 @@ import { ORIGIN } from '$app/env/private';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
+import { cloudflareZone } from '#lib/server/cloudflare.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
@@ -34,7 +35,8 @@ export const load: PageServerLoad = (event) => {
 					address: addressRecord(found.hostname),
 					link: shortUrl(ORIGIN, found.hostname, ''),
 					// Not awaited, so a domain that doesn't answer can't hold up the page.
-					leadsHere: leadsHere(found.hostname)
+					leadsHere: leadsHere(found.hostname),
+					cloudflareZone: cloudflareZone(found.hostname)
 				},
 		notFound: { mode: found.notFoundMode, html: found.notFoundHtml, url: found.notFoundUrl }
 	};

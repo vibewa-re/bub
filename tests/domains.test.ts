@@ -62,17 +62,21 @@ test('a domain works only once its record is found', async () => {
 	expect(await bub.open('new.example', '/')).toMatchObject({ status: 302 });
 });
 
+/** What bub finds out about a domain. It arrives after the page itself, on lines of its own. */
+async function findings(page: string): Promise<unknown[]> {
+	const { body } = await people.owner.get(`${page}/__data.json`);
+	const lines = body.trim().split('\n').slice(1);
+	return lines.map((line): unknown => JSON.parse(line));
+}
+
+const finding = (value: unknown) => expect.objectContaining({ data: [value] }) as unknown;
+
 test('bub tells whether a domain leads to it', async () => {
 	const page = await claim('owner', 'visited.example');
-	/** The answer arrives after the page itself, as the last line of its data. */
-	const answer = async (): Promise<unknown> => {
-		const { body } = await people.owner.get(`${page}/__data.json`);
-		return JSON.parse(body.trim().split('\n').at(-1)!);
-	};
-	expect(await answer()).toMatchObject({ data: [false] });
+	expect(await findings(page)).toContainEqual(finding(false));
 
 	await bub.pointHere('visited.example');
-	expect(await answer()).toMatchObject({ data: [true] });
+	expect(await findings(page)).toContainEqual(finding(true));
 
 	// Another bub answers too, but as itself.
 	const own = await bub.open('visited.example', '/.well-known/bub');
@@ -81,6 +85,35 @@ test('bub tells whether a domain leads to it', async () => {
 	await other.stop();
 	expect(own.headers['x-bub-instance']).toBeTruthy();
 	expect(foreign.headers['x-bub-instance']).not.toBe(own.headers['x-bub-instance']);
+});
+
+describe('bub recognizes Cloudflare', () => {
+	const cloudflare = ['kay.ns.cloudflare.com', 'robert.ns.cloudflare.com'];
+
+	test.each([
+		{ hostname: 'direct.example', ns: { 'direct.example': cloudflare }, zone: 'direct.example' },
+		{ hostname: 'go.eu.above.example', ns: { 'above.example': cloudflare }, zone: 'above.example' },
+		{ hostname: 'go.other.example', ns: { 'other.example': ['ns1.dns.example'] }, zone: null },
+		{
+			hostname: 'go.delegated.example',
+			ns: { 'go.delegated.example': ['ns1.dns.example'], 'delegated.example': cloudflare },
+			zone: null
+		},
+		{ hostname: 'go.unknown.example', ns: {}, zone: null }
+	])('$hostname: $zone', async ({ hostname, ns, zone }) => {
+		for (const [name, servers] of Object.entries<string[]>(ns))
+			await bub.setDns('ns', name, servers);
+		expect(await findings(await claim('owner', hostname))).toContainEqual(finding(zone));
+	});
+
+	test('by its own nameservers, not those an alias points to', async () => {
+		await bub.setDns('cname', 'go.aliased.example', ['bub.example']);
+		await bub.setDns('ns', 'go.aliased.example', cloudflare);
+		await bub.setDns('ns', 'aliased.example', ['ns1.dns.example']);
+		expect(await findings(await claim('owner', 'go.aliased.example'))).toContainEqual(
+			finding(null)
+		);
+	});
 });
 
 test("an unverified domain doesn't show its 404 page", async () => {

@@ -9,6 +9,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import Database from 'better-sqlite3';
 import { expect } from 'vitest';
+import type { Records } from './dns.ts';
 import { productionEnvironment } from './environment.ts';
 
 export const PASSWORD = 'correct-horse-battery';
@@ -99,7 +100,7 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	const origin = `http://localhost:${port}`;
 
 	const dnsFile = path.join(directory, 'dns.json');
-	const dnsRecords = { txt: {} as Record<string, string[][] | string>, here: [] as string[] };
+	const dnsRecords: Records = { txt: {}, cname: {}, ns: {}, here: [] };
 	const writeDns = () => writeFile(dnsFile, JSON.stringify(dnsRecords));
 	await writeDns();
 	const dnsStub = pathToFileURL(path.resolve('tests/support/dns.ts')).href;
@@ -142,6 +143,12 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 		/** Sets the TXT records of a name, each in the pieces DNS would send, or an error code. */
 		publish(name: string, records: string[][] | string) {
 			dnsRecords.txt[name] = records;
+			return writeDns();
+		},
+
+		/** Sets the CNAME or NS records of a name. */
+		setDns(type: 'cname' | 'ns', name: string, answers: string[]) {
+			dnsRecords[type][name] = answers;
 			return writeDns();
 		},
 

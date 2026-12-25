@@ -4,9 +4,14 @@ import { readFileSync } from 'node:fs';
 
 /**
  * Loaded into the server under test: answers DNS lookups from a file instead of the internet.
- * It holds TXT records under their name, and lists the domains that lead to this machine.
+ * It holds TXT, CNAME and NS records under their name, and lists the domains that lead here.
  */
-type Records = { txt: Record<string, string[][] | string>; here: string[] };
+export type Records = {
+	txt: Record<string, string[][] | string>;
+	cname: Record<string, string[]>;
+	ns: Record<string, string[]>;
+	here: string[];
+};
 
 const read = () => JSON.parse(readFileSync(process.env.TEST_DNS_FILE!, 'utf8')) as Records;
 const failure = (code: string) => Object.assign(new Error(code), { code });
@@ -15,6 +20,13 @@ Resolver.prototype.resolveTxt = (name) => {
 	const answer = read().txt[name] ?? 'ENOTFOUND';
 	return typeof answer === 'string' ? Promise.reject(failure(answer)) : Promise.resolve(answer);
 };
+
+const listed = (type: 'cname' | 'ns') => (name: string) => {
+	const answer = read()[type][name];
+	return answer ? Promise.resolve(answer) : Promise.reject(failure('ENODATA'));
+};
+Resolver.prototype.resolveCname = listed('cname');
+Resolver.prototype.resolveNs = listed('ns');
 
 type Callback = (error: Error | null, found?: string | LookupAddress[], family?: number) => void;
 const lookup = dns.lookup as (name: string, options: dns.LookupOptions, done: Callback) => void;
