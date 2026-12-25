@@ -18,7 +18,13 @@
 	--field: light-dark(#ffffff, #15153a);
 	--field-text: light-dark(var(--navy), #ffffff);
 	--field-border: light-dark(transparent, #6c6ca0);
-	--gutter: clamp(1.25rem, 3.5vw, 3.5rem);
+
+	/* The parts of the screen that a notch, rounded corners or the home indicator cover. */
+	--safe-top: env(safe-area-inset-top, 0px);
+	--safe-bottom: env(safe-area-inset-bottom, 0px);
+	--safe-left: env(safe-area-inset-left, 0px);
+	--safe-right: env(safe-area-inset-right, 0px);
+	--gutter: max(clamp(1.25rem, 3.5vw, 3.5rem), var(--safe-left), var(--safe-right));
 
 	color-scheme: light dark;
 	font-family: 'Gabarito Variable', system-ui, sans-serif;

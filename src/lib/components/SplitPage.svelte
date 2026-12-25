@@ -23,7 +23,8 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 100svh;
-		padding: clamp(1.25rem, 2.5vw, 2rem) var(--gutter) clamp(1.5rem, 3vw, 2.5rem);
+		padding: calc(clamp(1.25rem, 2.5vw, 2rem) + var(--safe-top)) var(--gutter)
+			max(clamp(1.5rem, 3vw, 2.5rem), var(--safe-bottom));
 	}
 
 	main {

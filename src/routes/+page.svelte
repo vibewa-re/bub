@@ -42,14 +42,14 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 100svh;
-		padding: clamp(1.25rem, 2.5vw, 2rem) var(--gutter) clamp(1.5rem, 3vw, 2.5rem);
+		padding: calc(clamp(1.25rem, 2.5vw, 2rem) + var(--safe-top)) var(--gutter)
+			max(clamp(1.5rem, 3vw, 2.5rem), var(--safe-bottom));
 	}
 
 	main {
-		display: flex;
+		display: grid;
 		flex: 1;
-		flex-direction: column;
-		justify-content: flex-end;
+		grid-template-rows: minmax(5rem, 1fr) auto;
 		gap: clamp(1.75rem, 4svh, 3rem);
 		padding-top: 2rem;
 	}
