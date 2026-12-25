@@ -19,7 +19,8 @@
 		"db:generate": "drizzle-kit generate",
 		"db:studio": "drizzle-kit studio",
 		"auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes",
-		"test": "vitest run"
+		"test": "vitest run",
+		"reset-password": "node --env-file=.env src/commands/reset-password.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",

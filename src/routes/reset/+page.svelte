@@ -3,7 +3,7 @@
 	import AuthForm from '#lib/components/AuthForm.svelte';
 	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 </script>
 
 <AuthForm title="New password" action="Change password" message={form?.message}>
@@ -23,6 +23,8 @@
 		</label>
 	{/snippet}
 	{#snippet alternative()}
-		<a href={resolve('/(auth)/forgot')}>Ask for a new link</a>
+		{#if data.emailOn}
+			<a href={resolve('/(auth)/forgot')}>Ask for a new link</a>
+		{/if}
 	{/snippet}
 </AuthForm>

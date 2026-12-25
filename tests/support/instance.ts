@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -172,6 +172,16 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 			let body = '';
 			for await (const chunk of response) body += String(chunk);
 			return { status: response.statusCode!, headers: response.headers, body };
+		},
+
+		/** Runs the reset-password command on the server. */
+		resetPassword(...parameters: string[]) {
+			const { status, stdout, stderr } = spawnSync(
+				process.execPath,
+				['src/commands/reset-password.ts', ...parameters],
+				{ env: { ...process.env, DATABASE_URL: file, ORIGIN: origin }, encoding: 'utf8' }
+			);
+			return { status, output: stdout + stderr };
 		},
 
 		async stop() {

@@ -40,7 +40,8 @@ const createAuth = (withEmail: boolean) =>
 						return Promise.resolve();
 					}
 				: undefined,
-			// The link was sent to the address, so using it proves the address too.
+			// The link was sent to the address, so using it proves the address too. The other way to
+			// get one is the reset-password command, and whoever runs bub can vouch for an address.
 			onPasswordReset: ({ user: { id } }) => {
 				db.update(user).set({ emailVerified: true }).where(eq(user.id, id)).run();
 				return Promise.resolve();
@@ -119,6 +120,7 @@ const messages: Record<string, string> = {
 	INVALID_EMAIL_OR_PASSWORD: 'Wrong email or password.',
 	USER_ALREADY_EXISTS: 'That email already has an account.',
 	USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: 'That email already has an account.',
+	INVALID_PASSWORD: 'Your current password is wrong.',
 	PASSWORD_TOO_SHORT: 'Use at least 8 characters for your password.',
 	PASSWORD_TOO_LONG: 'Use at most 128 characters for your password.',
 	VALIDATION_ERROR: 'Enter a valid email address.',
@@ -138,9 +140,10 @@ export async function postAuth(
 		| '/sign-in/email'
 		| '/sign-up/email'
 		| '/sign-out'
+		| '/change-password'
 		| '/request-password-reset'
 		| '/reset-password',
-	body: Record<string, string> = {},
+	body: Record<string, string | boolean> = {},
 	extraHeaders: Record<string, string> = {}
 ): Promise<{ status: number; message: string } | null> {
 	const headers = new Headers(event.request.headers);

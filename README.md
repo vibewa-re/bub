@@ -24,6 +24,14 @@ This includes [Caddy](https://caddyserver.com), which takes care of HTTPS: bub a
 
 To update, run `git pull` and `docker compose up -d --build`. The database is kept in the Docker volume `bub_data`.
 
+If you forget your password and email isn't set up, create a link for choosing a new one on the server:
+
+```sh
+docker compose exec bub node reset-password.ts you@example.com
+```
+
+Without an address, it lists the administrators.
+
 ### With your own proxy
 
 If something else already handles HTTPS on the server, start bub without Caddy:
@@ -48,7 +56,7 @@ npm run build
 node --env-file=.env build
 ```
 
-Start it from the project root, since migrations are read from `drizzle/`. Behind a proxy, also set `ADDRESS_HEADER=X-Forwarded-For`. The requirements for the proxy are the same as above.
+Start it from the project root, since migrations are read from `drizzle/`. Behind a proxy, also set `ADDRESS_HEADER=X-Forwarded-For`. The requirements for the proxy are the same as above. To reset a password on the server, run `npm run reset-password you@example.com`.
 
 ## Domains
 

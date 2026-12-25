@@ -20,6 +20,9 @@
 				Instance settings
 			</a>
 		{/if}
+		<a href={resolve('/account')} aria-current={page.route.id === '/account' ? 'page' : undefined}>
+			Account
+		</a>
 		<form method="post" action={resolve('/logout')}>
 			<button class="text-button">Log out</button>
 		</form>

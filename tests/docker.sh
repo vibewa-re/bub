@@ -89,6 +89,11 @@ expect 'links survive an update' \
 expect 'sessions survive an update' \
 	"$(status https://bub.example.com/o --cookie "$work/cookies")" '200 '
 
+link=$(compose exec -T bub node reset-password.ts ada@example.com | grep '^https://bub')
+expect 'a password can be reset on the server' \
+	"$(status "$link" --header 'Origin: https://bub.example.com' --data 'password=a-new-password')" \
+	'303 https://bub.example.com/login?reset'
+
 compose stop caddy
 expect 'another proxy can use bub directly' \
 	"$(status http://127.0.0.1:3000/login --header 'Host: bub.example.com' \

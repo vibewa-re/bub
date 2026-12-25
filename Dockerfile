@@ -15,6 +15,7 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
 COPY drizzle ./drizzle
+COPY src/commands/reset-password.ts ./
 RUN mkdir /data && chown node:node /data
 USER node
 VOLUME /data
