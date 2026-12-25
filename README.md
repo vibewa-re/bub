@@ -38,8 +38,10 @@ Before committing:
 ```sh
 npm run check
 npm run lint
-npm test               # builds bub and tests its login and permission rules
+npm test               # builds bub and tests it over HTTP
 ```
+
+GitHub runs the same three on every push.
 
 ## Production
 

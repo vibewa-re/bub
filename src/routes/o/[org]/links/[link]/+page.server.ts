@@ -1,9 +1,10 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { and, asc, count, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { requireMember, type Role } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
-import { click, domain, link, linkPath } from '#lib/server/db/schema.ts';
+import { domain, link, linkPath } from '#lib/server/db/schema.ts';
 import { readLinkForm, saveLink } from '#lib/server/links.ts';
+import { linkStatistics } from '#lib/server/statistics.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 function requireLink(event: Pick<RequestEvent, 'locals' | 'params'>, atLeast?: Role) {
@@ -14,6 +15,7 @@ function requireLink(event: Pick<RequestEvent, 'locals' | 'params'>, atLeast?: R
 			domainId: link.domainId,
 			destination: link.destination,
 			indexable: link.indexable,
+			createdAt: link.createdAt,
 			hostname: domain.hostname
 		})
 		.from(link)
@@ -35,30 +37,28 @@ export const load: PageServerLoad = (event) => {
 		.all()
 		.map(({ path }) => path);
 
-	const clicks = new Map(
-		db
-			.select({ path: click.path, count: count() })
-			.from(click)
-			.where(eq(click.linkId, found.id))
-			.groupBy(click.path)
-			.all()
-			.map((row) => [row.path, row.count])
-	);
+	const requested = event.url.searchParams.get('days');
+	const days = requested === '7' || requested === '30' ? Number(requested) : null;
+	const statistics = linkStatistics(found, days);
 
 	// Clicks outlive their path, so paths that were removed still get a row.
-	const removed = [...clicks.keys()].filter((path) => !paths.includes(path));
+	const removed = [...statistics.paths.keys()].filter((path) => !paths.includes(path));
 	return {
+		days,
 		link: {
 			hostname: found.hostname,
 			destination: found.destination,
 			indexable: found.indexable,
 			paths
 		},
-		clicks: [...paths, ...removed].map((path, index) => ({
-			path,
-			count: clicks.get(path) ?? 0,
-			removed: index >= paths.length
-		}))
+		statistics: {
+			...statistics,
+			paths: [...paths, ...removed].map((path, index) => ({
+				path,
+				clicks: statistics.paths.get(path) ?? 0,
+				removed: index >= paths.length
+			}))
+		}
 	};
 };
 

@@ -1,5 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import CopyButton from '#lib/components/CopyButton.svelte';
+	import { shortUrl } from '#lib/short-url.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -21,9 +24,15 @@
 	<ul>
 		{#each data.links as link (link.id)}
 			<li>
-				<a class="short" href={resolve('/o/[org]/links/[link]', { org, link: link.id })}>
-					{link.hostname}/{link.path}
-				</a>
+				<div class="short">
+					<a href={resolve('/o/[org]/links/[link]', { org, link: link.id })}>
+						{link.hostname}/{link.path}
+					</a>
+					<CopyButton
+						value={shortUrl(page.url.origin, link.hostname, link.path)}
+						label="{link.hostname}/{link.path}"
+					/>
+				</div>
 				<span class="destination">{link.destination}</span>
 				<span class="numbers">
 					{link.clicks}
@@ -58,8 +67,12 @@
 	}
 
 	.short {
-		justify-self: start;
-		max-width: 100%;
+		display: flex;
+		gap: 1rem;
+		align-items: baseline;
+	}
+
+	.short a {
 		font-size: 1.2rem;
 		font-weight: 600;
 		color: var(--blue);
@@ -79,5 +92,16 @@
 		grid-column: 2;
 		align-self: center;
 		font-variant-numeric: tabular-nums;
+	}
+
+	@media (max-width: 40rem) {
+		li {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.numbers {
+			grid-row: 3;
+			grid-column: 1;
+		}
 	}
 </style>

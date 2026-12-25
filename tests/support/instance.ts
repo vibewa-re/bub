@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { request, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -33,7 +34,7 @@ export class Visitor {
 
 	submit(
 		target: string,
-		fields: Record<string, string> = {},
+		fields: Record<string, string> | URLSearchParams = {},
 		headers: Record<string, string> = {}
 	): Promise<Reply> {
 		return this.#request(target, {
@@ -129,6 +130,22 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	return {
 		db,
 		visitor: (address?: string) => new Visitor(origin, address),
+
+		/** Opens an address on a short domain. Uses `node:http` because fetch controls the Host header. */
+		async open(
+			host: string,
+			target: string,
+			{ method = 'GET', referrer }: { method?: string; referrer?: string } = {}
+		): Promise<{ status: number; headers: IncomingHttpHeaders; body: string }> {
+			const sent = request(`${origin}${target}`, {
+				method,
+				headers: { host, ...(referrer && { referer: referrer }) }
+			}).end();
+			const [response] = (await once(sent, 'response')) as [IncomingMessage];
+			let body = '';
+			for await (const chunk of response) body += String(chunk);
+			return { status: response.statusCode!, headers: response.headers, body };
+		},
 
 		async stop() {
 			db.close();

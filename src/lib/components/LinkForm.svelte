@@ -16,6 +16,9 @@
 		before?: Snippet;
 	} = $props();
 
+	// Copied once, so reloading the page's data doesn't undo what someone is typing.
+	let destination = $state(untrack(() => initial.destination));
+	let indexable = $state(untrack(() => initial.indexable));
 	let paths = $state(untrack(() => (initial.paths.length > 0 ? [...initial.paths] : [''])));
 	let pending = $state(false);
 	let saved = $state(false);
@@ -32,12 +35,16 @@
 			await update({ reset: false });
 			pending = false;
 			saved = result.type === 'success';
+			if (saved) {
+				({ destination, indexable } = initial);
+				paths = [...initial.paths];
+			}
 		};
 	})}
 >
 	<label class="field">
 		Destination
-		<input type="url" name="destination" value={initial.destination} required />
+		<input type="url" name="destination" bind:value={destination} required />
 	</label>
 	{@render before?.()}
 	<label class="field">
@@ -73,7 +80,7 @@
 		<button class="text-button" type="button" onclick={() => paths.push('')}>Add alias</button>
 	</fieldset>
 	<label class="choice">
-		<input type="checkbox" name="indexable" checked={initial.indexable} />
+		<input type="checkbox" name="indexable" bind:checked={indexable} />
 		Let search engines index this link
 	</label>
 	<p class="error" role="alert">{message ?? ''}</p>

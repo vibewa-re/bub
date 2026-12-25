@@ -1,28 +1,18 @@
 <script lang="ts">
+	import CopyButton from '#lib/components/CopyButton.svelte';
+
 	let { value, label }: { value: string; label: string } = $props();
-
-	let input: HTMLInputElement;
-	let copied = $state(false);
-
-	async function copy() {
-		input.select();
-		// The clipboard API only exists on HTTPS and localhost; the selection stays either way.
-		if (!navigator.clipboard) return;
-		await navigator.clipboard.writeText(value);
-		copied = true;
-	}
 </script>
 
 <div>
 	<input
 		class="input"
-		bind:this={input}
 		{value}
 		aria-label={label}
 		readonly
-		onfocus={() => input.select()}
+		onfocus={(event) => event.currentTarget.select()}
 	/>
-	<button class="text-button" type="button" onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+	<CopyButton {value} {label} />
 </div>
 
 <style>

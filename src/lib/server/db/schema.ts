@@ -94,5 +94,8 @@ export const click = sqliteTable(
 		userAgent: text('user_agent'),
 		createdAt: createdAt()
 	},
-	(table) => [index('click_link_path_idx').on(table.linkId, table.path)]
+	// Covers the statistics queries, so they don't have to read every click itself.
+	(table) => [
+		index('click_statistics_idx').on(table.linkId, table.createdAt, table.path, table.referrer)
+	]
 );

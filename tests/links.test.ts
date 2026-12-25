@@ -1,0 +1,325 @@
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { startInstance, type Instance, type Visitor } from './support/instance.ts';
+
+let bub: Instance;
+let owner: Visitor;
+
+const DAY = 86_400_000;
+
+beforeAll(async () => {
+	bub = await startInstance();
+	owner = await bub.signUp('Owner');
+	await bub.createOrganization(owner, 'Market');
+});
+afterAll(() => bub.stop());
+
+let counter = 0;
+
+/** Adds a domain that no other test uses. */
+async function addDomain() {
+	const hostname = `go${++counter}.example`;
+	const reply = await owner.submit('/o/market/domains', { hostname });
+	expect(reply.status).toBe(303);
+	return { hostname, id: reply.location!.split('/').pop()! };
+}
+
+type LinkFields = { destination?: string; paths?: string[]; indexable?: boolean };
+
+function linkForm({ destination = 'https://example.com/', paths = ['/'], indexable }: LinkFields) {
+	const form = new URLSearchParams({ destination });
+	for (const path of paths) form.append('path', path);
+	if (indexable) form.set('indexable', 'on');
+	return form;
+}
+
+function submitLink(domain: string, fields: LinkFields) {
+	const form = linkForm(fields);
+	form.set('domain', domain);
+	return owner.submit('/o/market/links/new', form);
+}
+
+/** Creates a link and returns the address of its page. */
+async function addLink(domain: string, fields: LinkFields): Promise<string> {
+	expect((await submitLink(domain, fields)).status).toBe(303);
+	return `/o/market/links/${idOfNewestLink()}`;
+}
+
+const idOfNewestLink = () =>
+	bub.db.prepare('SELECT id FROM link ORDER BY rowid DESC LIMIT 1').pluck().get() as string;
+
+/** The table rows on a page, as "first cell: second cell". */
+async function rows(target: string): Promise<string[]> {
+	const { status, body } = await owner.get(target);
+	expect(status).toBe(200);
+	return [...body.matchAll(/<tr[^>]*>(.*?)<\/tr>/gs)].map(([, row]) =>
+		[...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/gs)]
+			.map(([, cell]) => cell.replace(/<!--.*?-->/g, '').trim())
+			.join(': ')
+	);
+}
+
+describe('a short link', () => {
+	test.each([
+		{ path: '/menu', visited: '/menu' },
+		{ path: '/menu', visited: '/menu/' },
+		{ path: '/menu', visited: '/menu?utm_source=poster' },
+		{ path: 'café', visited: '/caf%C3%A9' },
+		{ path: '/2026/winter', visited: '/2026/winter' },
+		{ path: '/', visited: '/' }
+	])('at $path answers $visited', async ({ path, visited }) => {
+		const { hostname, id } = await addDomain();
+		await addLink(id, { destination: 'https://example.com/a?b=1&c=2#d', paths: [path] });
+
+		expect(await bub.open(hostname, visited)).toMatchObject({
+			status: 302,
+			headers: { location: 'https://example.com/a?b=1&c=2#d' }
+		});
+	});
+
+	test('answers whatever the port and case of the domain', async () => {
+		const { hostname, id } = await addDomain();
+		await addLink(id, { paths: ['/'] });
+
+		expect(await bub.open(`${hostname.toUpperCase()}:8080`, '/')).toMatchObject({ status: 302 });
+	});
+
+	test('tells search engines whether to index it', async () => {
+		const { hostname, id } = await addDomain();
+		await addLink(id, { paths: ['/hidden'] });
+		await addLink(id, { paths: ['/listed'], indexable: true });
+
+		expect((await bub.open(hostname, '/hidden')).headers['x-robots-tag']).toBe('noindex');
+		expect((await bub.open(hostname, '/listed')).headers['x-robots-tag']).toBe('all');
+	});
+
+	test('keeps its clicks when an alias is replaced, and frees the old path', async () => {
+		const { hostname, id } = await addDomain();
+		const link = await addLink(id, { paths: ['/menu', '/food'] });
+		await bub.open(hostname, '/food');
+
+		const saved = await owner.submit(
+			`${link}?/save`,
+			linkForm({ destination: 'https://example.com/v2', paths: ['/menu', '/eat'] })
+		);
+		expect(saved.status).toBe(200);
+
+		expect((await bub.open(hostname, '/eat')).headers.location).toBe('https://example.com/v2');
+		expect(await bub.open(hostname, '/food')).toMatchObject({ status: 404 });
+		expect(await rows(link)).toContain('/food (removed): 1');
+		expect((await submitLink(id, { paths: ['/food'] })).status).toBe(303);
+	});
+
+	test('stops working once it or its domain is deleted', async () => {
+		const { hostname, id } = await addDomain();
+		const link = await addLink(id, { paths: ['/one'] });
+		await addLink(id, { paths: ['/two'] });
+
+		await owner.submit(`${link}?/delete`);
+		expect(await bub.open(hostname, '/one')).toMatchObject({ status: 404 });
+		expect(await bub.open(hostname, '/two')).toMatchObject({ status: 302 });
+
+		await owner.submit(`/o/market/domains/${id}?/delete`);
+		expect(await bub.open(hostname, '/two')).toMatchObject({ status: 404 });
+	});
+
+	test("can't take a path of another link on the same domain", async () => {
+		const first = await addDomain();
+		const second = await addDomain();
+		const paths = ['/new', '/food'];
+		await addLink(first.id, { destination: 'https://example.com/1', paths: ['/menu', '/food'] });
+
+		expect(await submitLink(first.id, { paths })).toMatchObject({ status: 400 });
+		expect(await bub.open(first.hostname, '/new')).toMatchObject({ status: 404 });
+		expect((await bub.open(first.hostname, '/food')).headers.location).toBe(
+			'https://example.com/1'
+		);
+		expect(await submitLink(second.id, { paths })).toMatchObject({ status: 303 });
+	});
+
+	test.each([
+		{ destination: 'javascript:alert(1)' },
+		{ destination: 'example.com' },
+		{ paths: [''] },
+		{ paths: ['/a?b'] },
+		{ paths: ['/a/../b'] },
+		{ paths: ['/fine', '/not fine'] }
+	])("can't be created with %o", async (fields) => {
+		const { id } = await addDomain();
+		const before = idOfNewestLink();
+		expect(await submitLink(id, fields)).toMatchObject({ status: 400 });
+		expect(idOfNewestLink()).toBe(before);
+	});
+});
+
+describe('an address without a link', () => {
+	test('shows the page chosen for its domain', async () => {
+		const { hostname, id } = await addDomain();
+		await addLink(id, { paths: ['/menu'] });
+		const settings = `/o/market/domains/${id}?/save`;
+		const missing = { status: 404, headers: { 'x-robots-tag': 'noindex' } };
+
+		const standard = await bub.open(hostname, '/nope');
+		expect(standard).toMatchObject(missing);
+		expect(standard.body).toContain('There is no link here.');
+
+		await owner.submit(settings, { mode: 'html', html: '<h1>Lost at the market</h1>' });
+		const custom = await bub.open(hostname, '/nope');
+		expect(custom).toMatchObject(missing);
+		expect(custom.body).toBe('<h1>Lost at the market</h1>');
+		expect(await bub.open(hostname, '/%E0%A4%A')).toEqual(
+			expect.objectContaining({ status: 404, body: custom.body })
+		);
+
+		await owner.submit(settings, { mode: 'cloak', url: 'https://example.com/?a="><script>&b=1' });
+		const cloaked = await bub.open(hostname, '/nope');
+		expect(cloaked).toMatchObject(missing);
+		expect(cloaked.body).toContain('src="https://example.com/?a=%22%3E%3Cscript%3E&amp;b=1"');
+	});
+
+	test("doesn't reveal bub itself", async () => {
+		const { hostname } = await addDomain();
+		for (const host of [hostname, 'unknown.example']) {
+			for (const target of ['/', '/login', '/o', '/api/auth/get-session']) {
+				const reply = await bub.open(host, target);
+				expect(reply.status, host + target).toBe(404);
+				expect(reply.body).toContain('There is no link here.');
+			}
+		}
+	});
+});
+
+test.each(['localhost', 'LOCALHOST', 'https://go.example', 'taken.example'])(
+	"%s can't be added as a domain",
+	async (hostname) => {
+		const other = await bub.signUp(`Other${++counter}`);
+		const slug = await bub.createOrganization(other, `Other ${counter}`);
+		await owner.submit('/o/market/domains', { hostname: 'taken.example' });
+
+		expect(await other.submit(`/o/${slug}/domains`, { hostname })).toMatchObject({ status: 400 });
+	}
+);
+
+describe('click statistics', () => {
+	async function chartOf(target: string) {
+		const { body } = await owner.get(target);
+		const [, unit, first, last, highest] =
+			/Clicks per (day|month) from ([^,"]*) to ([^,"]*), up to (\d+)/.exec(body) ?? [];
+		const heights = [...body.matchAll(/style="height: ?([\d.]+)%/g)].map(([, height]) => +height);
+		return { unit, first, last, highest: Number(highest), heights };
+	}
+
+	/** Moves a link into the past and gives it clicks from `daysAgo`. */
+	function backdate(
+		link: string,
+		age: number,
+		clicks: { daysAgo: number; path?: string; referrer?: string | null }[]
+	) {
+		const id = link.split('/').pop();
+		const now = Date.now();
+		bub.db.prepare('UPDATE link SET created_at = ? WHERE id = ?').run(now - age * DAY, id);
+		const insert = bub.db.prepare(
+			'INSERT INTO click (link_id, path, referrer, created_at) VALUES (?, ?, ?, ?)'
+		);
+		for (const { daysAgo, path = 'menu', referrer = null } of clicks) {
+			insert.run(id, path, referrer, now - daysAgo * DAY);
+		}
+	}
+
+	test('count visits per path and site, but not previews by HEAD', async () => {
+		const { hostname, id } = await addDomain();
+		const link = await addLink(id, { paths: ['/menu', '/food', '/eat'] });
+
+		await bub.open(hostname, '/menu', { referrer: 'https://www.example.org/some/page' });
+		await bub.open(hostname, '/menu/', { referrer: 'https://example.org/' });
+		await bub.open(hostname, '/food', { referrer: 'not a url' });
+		await bub.open(hostname, '/food');
+		await bub.open(hostname, '/food', { method: 'HEAD' });
+		await bub.open(hostname, '/nope');
+
+		expect(await rows(link)).toEqual([
+			'Path: Clicks',
+			'/menu: 2',
+			'/food: 2',
+			'/eat: 0',
+			'Came from: Clicks',
+			'Direct or unknown: 2',
+			'example.org: 2'
+		]);
+		expect(await chartOf(link)).toMatchObject({
+			unit: 'day',
+			highest: 4,
+			heights: [0, 0, 0, 0, 0, 0, 100]
+		});
+	});
+
+	test('can be limited to a period', async () => {
+		const link = await addLink((await addDomain()).id, { paths: ['/menu', '/food'] });
+		backdate(link, 60, [
+			{ daysAgo: 2, referrer: 'https://recent.example/' },
+			{ daysAgo: 12, path: 'food' },
+			{ daysAgo: 12, path: 'food' },
+			{ daysAgo: 50, path: 'gone', referrer: 'https://old.example/' }
+		]);
+
+		expect(await rows(link)).toEqual(
+			expect.arrayContaining(['/menu: 1', '/food: 2', '/gone (removed): 1', 'old.example: 1'])
+		);
+
+		const month = await rows(`${link}?days=30`);
+		expect(month).toEqual(expect.arrayContaining(['/menu: 1', '/food: 2', 'recent.example: 1']));
+		expect(month.join()).not.toMatch(/gone|old\.example/);
+
+		expect(await rows(`${link}?days=7`)).toEqual([
+			'Path: Clicks',
+			'/menu: 1',
+			'/food: 0',
+			'Came from: Clicks',
+			'recent.example: 1'
+		]);
+		expect(await rows(`${link}?days=nonsense`)).toEqual(await rows(link));
+	});
+
+	test('are grouped by month for older links', async () => {
+		const link = await addLink((await addDomain()).id, { paths: ['/menu'] });
+		backdate(link, 400, [{ daysAgo: 200 }, { daysAgo: 200 }, { daysAgo: 1 }]);
+		const month = (daysAgo: number) =>
+			new Date(Date.now() - daysAgo * DAY).toLocaleDateString('en', {
+				timeZone: 'UTC',
+				month: 'short',
+				year: 'numeric'
+			});
+
+		const chart = await chartOf(link);
+		expect(chart).toMatchObject({
+			unit: 'month',
+			first: month(400),
+			last: month(0),
+			highest: 2
+		});
+		expect(chart.heights.filter((height) => height > 0)).toEqual([100, 50]);
+		// 400 days touch 14 or 15 months, depending on today's date.
+		expect([14, 15]).toContain(chart.heights.length);
+		const recent = await chartOf(`${link}?days=30`);
+		expect(recent).toMatchObject({ unit: 'day', highest: 1 });
+		expect(recent.heights).toHaveLength(30);
+	});
+
+	test('add up the sites beyond the top ten', async () => {
+		const link = await addLink((await addDomain()).id, { paths: ['/menu'] });
+		const sites = Array.from({ length: 12 }, (_, index) => ({
+			daysAgo: 0,
+			referrer: `https://site${index}.example/`
+		}));
+		backdate(link, 1, [...sites, ...sites.slice(0, 10)]);
+
+		const listed = await rows(link);
+		expect(listed.filter((row) => /^site\d+\.example: 2$/.test(row))).toHaveLength(10);
+		expect(listed.at(-1)).toBe('Other sites: 2');
+	});
+
+	test('of an unvisited link are empty', async () => {
+		const link = await addLink((await addDomain()).id, { paths: ['/menu'] });
+		expect(await rows(link)).toEqual(['Path: Clicks', '/menu: 0']);
+		expect(await chartOf(link)).toMatchObject({ highest: 0, heights: Array(7).fill(0) });
+	});
+});
