@@ -22,6 +22,10 @@
 	{#snippet fields()}
 		{#if page.url.searchParams.has('reset') && !message}
 			<p role="status">Your password is changed. Log in with the new one.</p>
+		{:else if page.url.searchParams.has('confirm') && !message}
+			<p role="status">
+				Log in with your old email address first. Then open the link again to confirm the new one.
+			</p>
 		{/if}
 		<label class="field">
 			Email

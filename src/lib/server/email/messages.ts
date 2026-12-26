@@ -19,8 +19,31 @@ export const existingAccountMessage = (to: string) =>
 	compose(
 		to,
 		'You already have an account',
-		['Someone, probably you, tried to sign up with this address. It already has an account.'],
+		['Someone, probably you, tried to use this address for an account. It already has one.'],
 		{ label: 'Log in', url: `${ORIGIN}/login` }
+	);
+
+export const emailChangeMessage = (to: string, token: string) =>
+	compose(
+		to,
+		'Confirm your new email address',
+		['Open this link within an hour, while logged in to bub, to use this address from now on.'],
+		{
+			label: 'Confirm address',
+			url: `${ORIGIN}/account/confirm-email?token=${encodeURIComponent(token)}`
+		},
+		"If you didn't ask for this, ignore this message."
+	);
+
+export const emailChangeNotice = (to: string, newAddress: string) =>
+	compose(
+		to,
+		'Your email address is about to change',
+		[
+			`Someone, probably you, asked to change the address of your account to ${newAddress}. This happens once they open the link we sent there.`,
+			"If it wasn't you, change your password now. That stops the change and logs out everyone else."
+		],
+		{ label: 'Change password', url: `${ORIGIN}/account` }
 	);
 
 export const passwordResetMessage = (to: string, token: string) =>

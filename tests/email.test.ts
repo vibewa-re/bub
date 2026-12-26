@@ -250,6 +250,84 @@ describe('resetting a password', () => {
 	});
 });
 
+describe('changing an email address', () => {
+	beforeAll(turnOn);
+
+	const request = (visitor: Visitor, to: string) =>
+		visitor.submit('/account?/email', { email: emailOf(to), password: PASSWORD });
+	const changeLink = (to: string) => mail.find(emailOf(to), /(\/account\/confirm-email\?\S+)/);
+	const changed = { status: 303, location: '/account?email=changed' };
+	const failed = { status: 303, location: '/account?email=failed' };
+
+	test('waits until the new address is confirmed, and works once', async () => {
+		const visitor = await signUpConfirmed('Mia');
+		expect((await request(visitor, 'Mia.New')).status).toBe(200);
+		const link = await changeLink('Mia.New');
+		await mail.find(emailOf('Mia'), /(mia\.new@example\.com)/);
+		expect((await login('Mia')).status).toBe(303);
+		expect(bub.hasAccount(emailOf('Mia.New'))).toBe(false);
+
+		expect(await visitor.get(link)).toMatchObject(changed);
+		expect(await visitor.isSignedIn()).toBe(true);
+		expect((await login('Mia')).status).toBe(401);
+		expect((await login('Mia.New')).status).toBe(303);
+		expect(await visitor.get(link)).toMatchObject(failed);
+	});
+
+	test('takes the session of the account as well as the link', async () => {
+		const visitor = await signUpConfirmed('Own');
+		const stranger = await signUpConfirmed('Stranger');
+		await request(visitor, 'Own.New');
+		const link = await changeLink('Own.New');
+
+		expect(await bub.visitor().get(link)).toMatchObject({ location: '/login?confirm' });
+		expect(await stranger.get(link)).toMatchObject(failed);
+		expect(await visitor.get('/account/confirm-email?token=made-up')).toMatchObject(failed);
+		expect(bub.hasAccount(emailOf('Own.New'))).toBe(false);
+		expect(await visitor.get(link)).toMatchObject(changed);
+	});
+
+	test('can be stopped by changing the password', async () => {
+		const owner = await signUpConfirmed('Vic');
+		const { visitor: intruder } = await login('Vic');
+		await request(intruder, 'Intruder');
+		const link = await changeLink('Intruder');
+
+		await owner.submit('/account?/password', { current: PASSWORD, new: 'a-brand-new-password' });
+		await intruder.get(link);
+		expect(bub.hasAccount(emailOf('Intruder'))).toBe(false);
+	});
+
+	test('only works with the newest link, for an hour', async () => {
+		const visitor = await signUpConfirmed('Twice');
+		await request(visitor, 'First');
+		const first = await changeLink('First');
+		await request(visitor, 'Second');
+		const second = await changeLink('Second');
+		expect(await visitor.get(first)).toMatchObject(failed);
+
+		bub.db
+			.prepare("UPDATE verification SET expires_at = ? WHERE identifier LIKE 'change-email:%'")
+			.run(Date.now() - 1000);
+		expect(await visitor.get(second)).toMatchObject(failed);
+		expect((await login('Twice')).status).toBe(303);
+	});
+
+	test("doesn't reveal a taken address, or take one that was claimed meanwhile", async () => {
+		const visitor = await signUpConfirmed('Cur');
+		await signUpConfirmed('Holder');
+		const taken = await request(visitor, 'Holder');
+		const free = await request(visitor, 'Vacant');
+		expect(taken.status).toBe(free.status);
+		expect(taken.body.replaceAll(emailOf('Holder'), '')).toBe(
+			free.body.replaceAll(emailOf('Vacant'), '')
+		);
+
+		await signUpConfirmed('Vacant');
+		expect(await visitor.get(await changeLink('Vacant'))).toMatchObject(failed);
+	});
+});
+
 test('turning email off lets unconfirmed accounts in again', async () => {
 	await turnOn();
 	await bub.visitor().submit('/signup', { name: 'Off', email: emailOf('Off'), password: PASSWORD });

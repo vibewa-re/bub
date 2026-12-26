@@ -64,8 +64,12 @@ const createAuth = (withEmail: boolean) =>
 		rateLimit: {
 			// Off by default unless NODE_ENV is "production", which `node build` doesn't set.
 			enabled: true,
-			// Every signup sends an email to an address the visitor chooses.
-			customRules: withEmail ? { '/sign-up/email': { window: 60, max: 5 } } : undefined
+			customRules: {
+				// Guessing passwords must not be easier here than when logging in.
+				'/verify-password': { window: 60, max: 5 },
+				// Every signup sends an email to an address the visitor chooses.
+				...(withEmail && { '/sign-up/email': { window: 60, max: 5 } })
+			}
 		},
 		advanced: { ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] } },
 		user: {
@@ -127,8 +131,13 @@ const messages: Record<string, string> = {
 	EMAIL_NOT_VERIFIED: "Your email address isn't confirmed yet. Open the link we just sent you.",
 	INVALID_TOKEN: 'This link has expired or was already used. Ask for a new one.',
 	SIGNUP_NEEDS_INVITATION: 'You need an invitation for this email address to sign up.',
-	SIGNUP_DOMAIN_NOT_ALLOWED: "Email addresses at that domain can't sign up here."
+	SIGNUP_DOMAIN_NOT_ALLOWED: "Email addresses at that domain can't sign up here.",
+	EMAIL_UNCHANGED: 'That is already your email address.',
+	EMAIL_DOMAIN_NOT_ALLOWED: "Accounts here can't move to an email address at that domain."
 };
+
+export const messageFor = (code: string | undefined) =>
+	messages[code ?? ''] ?? 'Something went wrong. Try again.';
 
 /**
  * Calls a Better Auth endpoint on behalf of a form and applies its cookies.
@@ -141,6 +150,7 @@ export async function postAuth(
 		| '/sign-up/email'
 		| '/sign-out'
 		| '/change-password'
+		| '/verify-password'
 		| '/request-password-reset'
 		| '/reset-password',
 	body: Record<string, string | boolean> = {},
@@ -177,6 +187,6 @@ export async function postAuth(
 	const { code } = (await response.json().catch(() => ({}))) as { code?: string };
 	return {
 		status: response.status,
-		message: messages[code ?? ''] ?? 'Something went wrong. Try again.'
+		message: messageFor(code)
 	};
 }

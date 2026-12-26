@@ -10,6 +10,19 @@ export function signupRefusal(email: string, inviteId: string | null) {
 	if (findInvitation(inviteId)?.email === address) return null;
 	if (signupMode === 'invite') return 'SIGNUP_NEEDS_INVITATION';
 
-	const domain = address.slice(address.lastIndexOf('@') + 1);
-	return signupDomains.includes(domain) ? null : 'SIGNUP_DOMAIN_NOT_ALLOWED';
+	return signupDomains.includes(domainOf(address)) ? null : 'SIGNUP_DOMAIN_NOT_ALLOWED';
 }
+
+/**
+ * Says why an account may not move to another address, or null when it may. Someone who belongs
+ * here through their email domain has to stay at one, but invited guests never had to be.
+ */
+export function emailChangeRefusal(from: string, to: string) {
+	const { signupMode, signupDomains } = getSettings();
+	const isAllowed = (address: string) => signupDomains.includes(domainOf(address));
+	return signupMode === 'domains' && isAllowed(from) && !isAllowed(to)
+		? 'EMAIL_DOMAIN_NOT_ALLOWED'
+		: null;
+}
+
+const domainOf = (address: string) => address.slice(address.lastIndexOf('@') + 1);
