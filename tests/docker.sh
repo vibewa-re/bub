@@ -48,6 +48,14 @@ expect() {
 		exit 1
 	fi
 }
+# Starts everything and waits until Caddy answers, which Docker can't tell.
+start() {
+	compose up --detach --wait "$@"
+	for _ in $(seq 100); do
+		if visit --output /dev/null https://bub.example.com/; then return; fi
+		sleep 0.2
+	done
+}
 # Runs a script in bub's container with its database open as `db`.
 database() {
 	compose exec -T bub node -e "
@@ -55,7 +63,7 @@ database() {
 		$1"
 }
 
-compose up --build --detach --wait
+start --build
 
 expect 'the homepage opens over HTTPS' "$(status https://bub.example.com/)" '200 '
 expect 'HTTP leads to HTTPS' \
@@ -89,7 +97,7 @@ database "
 expect 'a verified domain does, and its links work' \
 	"$(status https://go.example.com/menu)" '302 https://example.org/menu'
 
-compose up --detach --wait --force-recreate
+start --force-recreate
 expect 'accounts survive an update' \
 	"$(database "console.log(db.prepare('SELECT email FROM user').pluck().get())")" ada@example.com
 expect 'links survive an update' \
@@ -109,7 +117,7 @@ compose stop bub
 compose run --rm -T --no-deps bub sh -c \
 	'cat > /data/new.db && test -s /data/new.db && rm -f /data/bub.db-* && mv /data/new.db /data/bub.db' \
 	< "$work/backup.db"
-compose up --detach --wait
+start
 expect 'restoring a backup brings links back' \
 	"$(status https://go.example.com/menu)" '302 https://example.org/menu'
 expect 'restoring a backup brings accounts back' \
