@@ -8,6 +8,12 @@ export type Role = keyof typeof rank;
 
 export const isRole = (value: string): value is Role => Object.hasOwn(rank, value);
 
+/** Better Auth stores several roles as a comma-separated list. */
+const levelOf = (roles: string) =>
+	Math.max(...roles.split(',').map((role) => rank[role as Role] ?? 0));
+
+export const isAdminRole = (roles: string) => levelOf(roles) >= rank.admin;
+
 export function requireUser(locals: App.Locals) {
 	if (!locals.user) redirect(303, '/login');
 	return locals.user;
@@ -59,8 +65,7 @@ export function requireMember(
 		.get();
 	if (!found) error(404, 'Not found');
 
-	// Better Auth stores several roles as a comma-separated list.
-	const level = Math.max(...found.role.split(',').map((role) => rank[role as Role] ?? 0));
+	const level = levelOf(found.role);
 	if (level < rank[atLeast]) error(403, `Only an ${atLeast} can do this`);
 
 	return { ...found, canEdit: level >= rank.editor, canAdmin: level >= rank.admin };

@@ -15,7 +15,7 @@ import { emailChangeRefusal } from '#lib/server/signup.ts';
 const LIFETIME = 60 * 60 * 1000;
 
 /** Everyone has one slot, so asking again replaces the link sent before. */
-const slotOf = (userId: string) => `change-email:${userId}`;
+export const slotOf = (userId: string) => `change-email:${userId}`;
 
 /**
  * Changes the address of an account, or sends a link that does when email is on. The caller

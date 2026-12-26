@@ -1,6 +1,7 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { requireUser } from '#lib/server/access.ts';
+import { deleteAccount, deletionBlockers } from '#lib/server/account-deletion.ts';
 import { messageFor, postAuth } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/schema.ts';
@@ -9,8 +10,8 @@ import { text } from '#lib/server/form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
-	const { name, email } = requireUser(locals);
-	return { name, email };
+	const { id, name, email } = requireUser(locals);
+	return { name, email, blockers: deletionBlockers(id) };
 };
 
 export const actions: Actions = {
@@ -42,5 +43,20 @@ export const actions: Actions = {
 		});
 		if (problem) return fail(problem.status, { passwordMessage: problem.message });
 		return { passwordChanged: true };
+	},
+	delete: async (event) => {
+		const { id } = requireUser(event.locals);
+		const password = text(await event.request.formData(), 'password');
+		const problem = await postAuth(event, '/verify-password', { password });
+		if (problem) return fail(problem.status, { deleteMessage: problem.message });
+
+		if (!deleteAccount(id)) {
+			return fail(400, {
+				deleteMessage: "You're the only admin of an organization or of this instance."
+			});
+		}
+		// The session is gone already. This clears its cookie.
+		await postAuth(event, '/sign-out');
+		redirect(303, '/');
 	}
 };

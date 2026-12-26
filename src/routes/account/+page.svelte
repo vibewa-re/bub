@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import AppShell from '#lib/components/AppShell.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -98,4 +100,42 @@
 			{form?.passwordChanged ? 'Password changed. Your other devices have been logged out.' : ''}
 		</p>
 	</form>
+
+	<section class="mt-12 grid max-w-xl gap-5">
+		<h2>Delete account</h2>
+		{#if data.blockers.instance}
+			<p>
+				You're the only administrator of this instance.
+				<a href={resolve('/admin')}>Appoint another one</a> first.
+			</p>
+		{/if}
+		{#if data.blockers.organizations.length > 0}
+			<p>
+				You're the only admin of these organizations. Make another member an admin, or delete the
+				organization in its settings first.
+			</p>
+			<ul class="rows">
+				{#each data.blockers.organizations as { name, slug } (slug)}
+					<li>
+						<a class="name" href={resolve('/o/[org]/members', { org: slug })}>{name}</a>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if !data.blockers.instance && data.blockers.organizations.length === 0}
+			<ConfirmDialog title="Delete account" action="?/delete" error={form?.deleteMessage}>
+				{#snippet trigger(props)}
+					<button {...props} class="text-button error">Delete account</button>
+				{/snippet}
+				{#snippet inputs()}
+					<label class="field">
+						Current password
+						<input type="password" name="password" autocomplete="current-password" required />
+					</label>
+				{/snippet}
+				This deletes the account of <strong>{data.email}</strong> and removes you from all organizations.
+				Their links stay, but invitations you sent stop working. This can't be undone.
+			</ConfirmDialog>
+		{/if}
+	</section>
 </AppShell>

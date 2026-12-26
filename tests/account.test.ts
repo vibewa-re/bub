@@ -113,6 +113,124 @@ describe('changing your email address without email set up', () => {
 
 const linkIn = (output: string) => /\/reset\?token=\S+/.exec(output)![0];
 
+describe('deleting your account', () => {
+	const remove = (visitor: Visitor, password = PASSWORD) =>
+		visitor.submit('/account?/delete', { password });
+	const rows = (table: string, column: string, value: string) =>
+		bub.db.prepare(`SELECT * FROM "${table}" WHERE "${column}" = ?`).all(value);
+	/** Adds a new account to an organization. */
+	const join = async (admin: Visitor, slug: string, name: string, role: string) => {
+		const person = await bub.signUp(name);
+		const invitation = await bub.invite(admin, slug, emailOf(name), role);
+		expect((await person.submit(`/invite/${invitation}`)).status).toBe(303);
+		return person;
+	};
+
+	test('removes the person everywhere, but not what the organization has', async () => {
+		const owner = await bub.signUp('Olga');
+		const slug = await bub.createOrganization(owner, 'Staying');
+		const leaver = await join(owner, slug, 'Leaver', 'admin');
+		const elsewhere = (await login('Leaver', PASSWORD))!;
+		const id = bub.userId('Leaver');
+
+		const added = await leaver.submit(`/o/${slug}/domains`, { hostname: 'staying.localhost' });
+		await leaver.submit(`/o/${slug}/links/new`, {
+			domain: added.location!.split('/').pop()!,
+			destination: 'https://example.com/',
+			path: '/menu'
+		});
+		const sent = await bub.invite(leaver, slug, emailOf('Guest-of-leaver'));
+		const kept = await bub.invite(owner, slug, emailOf('Guest-of-olga'));
+		const reset = linkIn(bub.resetPassword(emailOf('Leaver')).output);
+
+		expect(await remove(leaver)).toMatchObject({ status: 303, location: '/' });
+
+		expect(bub.hasAccount(emailOf('Leaver'))).toBe(false);
+		for (const table of ['session', 'account', 'member']) {
+			expect(rows(table, 'user_id', id), table).toEqual([]);
+		}
+		expect(rows('verification', 'value', id)).toEqual([]);
+		expect(await leaver.isSignedIn()).toBe(false);
+		expect(await elsewhere.isSignedIn()).toBe(false);
+		expect(await login('Leaver', PASSWORD)).toBeNull();
+		expect((await bub.visitor().submit(reset, { password: NEW_PASSWORD })).status).toBe(400);
+
+		expect((await bub.open('staying.localhost', '/menu')).status).toBe(302);
+		expect((await owner.get(`/o/${slug}/members`)).body).not.toContain(emailOf('Leaver'));
+		expect((await bub.visitor().get(`/invite/${sent}`)).status).toBe(404);
+		expect((await bub.visitor().get(`/invite/${kept}`)).status).toBe(200);
+
+		// The address is free again, and starts over without the old rights.
+		const again = await bub.signUp('Leaver');
+		expect((await again.get(`/o/${slug}`)).status).toBe(404);
+	});
+
+	test('needs the password, which it is no way to guess', async () => {
+		await bub.signUp('Pia');
+		const visitor = bub.visitor('192.0.2.9');
+		await visitor.submit('/login', { email: emailOf('Pia'), password: PASSWORD });
+
+		const wrong = await remove(visitor, 'a-guess');
+		expect(wrong.status).toBe(400);
+		const statuses: number[] = [];
+		for (let attempt = 0; attempt < 5; attempt++) {
+			statuses.push((await remove(visitor, 'a-guess')).status);
+		}
+		expect(statuses.at(-1)).toBe(429);
+		expect(await visitor.isSignedIn()).toBe(true);
+	});
+
+	test('is refused for the only admin of an organization, until there is another', async () => {
+		const admin = await bub.signUp('Solo');
+		const slug = await bub.createOrganization(admin, 'Needs an admin');
+		await join(admin, slug, 'Edgar', 'editor');
+
+		expect((await admin.get('/account')).body).toContain(`/o/${slug}/members`);
+		expect((await remove(admin)).status).toBe(400);
+		expect(bub.hasAccount(emailOf('Solo'))).toBe(true);
+
+		const edgar = bub.db
+			.prepare<[string], { id: string }>('SELECT id FROM member WHERE user_id = ?')
+			.get(bub.userId('Edgar'))!.id;
+		await admin.submit(`/o/${slug}/members?/role`, { member: edgar, role: 'admin' });
+		expect((await remove(admin)).status).toBe(303);
+		expect((await (await login('Edgar', PASSWORD))!.get(`/o/${slug}/settings`)).status).toBe(200);
+	});
+
+	test('works after deleting the organization', async () => {
+		const admin = await bub.signUp('Closer');
+		const slug = await bub.createOrganization(admin, 'Closing');
+		expect((await remove(admin)).status).toBe(400);
+		await admin.submit(`/o/${slug}/settings?/delete`);
+		expect((await remove(admin)).status).toBe(303);
+	});
+
+	test('is refused for the only administrator of the instance, until there is another', async () => {
+		const root = (await login('Root', PASSWORD))!;
+		const second = await bub.signUp('Second');
+		expect((await root.get('/account')).body).toContain('only administrator of this instance');
+		expect((await remove(root)).status).toBe(400);
+		expect(await root.isSignedIn()).toBe(true);
+
+		await root.submit('/admin?/add', { email: emailOf('Second') });
+		expect((await remove(second)).status).toBe(303);
+		expect((await remove(root)).status).toBe(400);
+	});
+
+	test("can't go around the rules through the API", async () => {
+		const admin = await bub.signUp('Sly');
+		const slug = await bub.createOrganization(admin, 'Held');
+		const { id: organizationId } = bub.db
+			.prepare<[string], { id: string }>('SELECT id FROM organization WHERE slug = ?')
+			.get(slug)!;
+
+		expect((await admin.api('/delete-user', { password: PASSWORD })).status).toBe(404);
+		expect((await admin.api('/organization/leave', { organizationId })).status).toBe(400);
+		expect((await remove(admin)).status).toBe(400);
+		expect((await admin.get(`/o/${slug}/settings`)).status).toBe(200);
+	});
+});
+
 describe('changing your password', () => {
 	test('needs the current one, and logs out other devices', async () => {
 		const here = await bub.signUp('Ann');
@@ -141,7 +259,7 @@ describe('changing your password', () => {
 	test('is only for people who are logged in, like everything on the page', async () => {
 		const login = { status: 303, location: '/login' };
 		expect(await bub.visitor().get('/account')).toMatchObject(login);
-		for (const action of ['name', 'email', 'password']) {
+		for (const action of ['name', 'email', 'password', 'delete']) {
 			expect(await bub.visitor().submit(`/account?/${action}`)).toMatchObject(login);
 		}
 	});

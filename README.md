@@ -8,7 +8,7 @@ A self-hostable link shortener for teams. Early in development.
 
 Organizations own domains, and domains hold links. Members are viewers, editors (manage links) or admins (also manage domains and members, and can rename or delete the organization).
 
-The first account created on an instance becomes its administrator, so sign up before you share the address. Administrators can appoint others and decide in the instance settings whether everyone may create organizations, and who may sign up: anyone, only invited people, or only addresses at certain email domains. An invitation link always lets its recipient sign up. When signups are limited to email domains, people at those domains can only change their address to another one there. People join an existing organization through an invitation link from one of its admins.
+The first account created on an instance becomes its administrator, so sign up before you share the address. Administrators can appoint others and decide in the instance settings whether everyone may create organizations, and who may sign up: anyone, only invited people, or only addresses at certain email domains. An invitation link always lets its recipient sign up. When signups are limited to email domains, people at those domains can only change their address to another one there. People join an existing organization through an invitation link from one of its admins. Everyone can delete their own account, except the only administrator of the instance and the only admin of an organization.
 
 ## Installation
 
