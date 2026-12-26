@@ -5,24 +5,29 @@
 	import Settings from '@lucide/svelte/icons/settings';
 	import User from '@lucide/svelte/icons/user';
 	import X from '@lucide/svelte/icons/x';
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { BitsConfig, Dialog, DropdownMenu } from 'bits-ui';
-	import { afterNavigate } from '$app/navigation';
+	import { Avatar, BitsConfig, Dialog, DropdownMenu } from 'bits-ui';
+	import { onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 
 	let { top, nav, children }: { top?: Snippet; nav?: Snippet; children: Snippet } = $props();
 
 	let drawerOpen = $state(false);
+	let drawer = $state<HTMLElement>();
 	let logout = $state<HTMLFormElement>();
 
 	let account = $derived(page.data.account);
 
 	const current = (matches: boolean | undefined) => (matches ? 'page' : undefined);
 
-	// Following a link inside the drawer keeps this header, so it wouldn't close by itself.
-	afterNavigate(() => (drawerOpen = false));
+	// The next page may bring its own header and drawer, so let this one slide out first.
+	onNavigate(async () => {
+		drawerOpen = false;
+		await tick();
+		await Promise.allSettled(drawer?.getAnimations().map(({ finished }) => finished) ?? []);
+	});
 
 	// The drawer hides once the sidebar fits, and must not keep the page locked behind it.
 	const wide = new MediaQuery('width >= 60rem');
@@ -78,11 +83,12 @@
 					<Menu />
 				</Dialog.Trigger>
 				<Dialog.Portal>
-					<Dialog.Overlay class="overlay nav:hidden" />
+					<Dialog.Overlay class="overlay drawer-overlay nav:hidden" />
 					<Dialog.Content>
 						{#snippet child({ props })}
 							<div
 								{...props}
+								bind:this={drawer}
 								class="sidebar drawer fixed z-10 overflow-y-auto overscroll-contain bg-black text-white nav:hidden"
 							>
 								<div
@@ -102,10 +108,27 @@
 			<a class="wordmark" href={resolve('/')}>bub</a>
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
-					class="ml-auto grid size-9 flex-none place-items-center rounded-full bg-white leading-none font-bold text-blue hover:bg-yellow data-[state=open]:bg-yellow"
+					class="ml-auto grid size-9 flex-none rounded-full ring-blue-bright hover:ring-3 data-[state=open]:ring-3"
 					aria-label="Open user menu"
 				>
-					{[...(account?.name ?? '')][0]?.toUpperCase()}
+					<Avatar.Root>
+						{#snippet child({ props })}
+							<span
+								{...props}
+								class="grid size-full place-items-center overflow-hidden rounded-full bg-white leading-none font-bold text-blue"
+							>
+								<Avatar.Image
+									class="size-full object-cover"
+									src={account?.avatar}
+									alt=""
+									referrerpolicy="no-referrer"
+								/>
+								<Avatar.Fallback>
+									{[...(account?.name ?? '')][0]?.toUpperCase()}
+								</Avatar.Fallback>
+							</span>
+						{/snippet}
+					</Avatar.Root>
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>
 					<DropdownMenu.Content
@@ -158,7 +181,7 @@
 
 	header,
 	.sidebar {
-		--focus: var(--color-yellow);
+		--focus: var(--color-blue-soft);
 	}
 
 	header {
@@ -195,9 +218,26 @@
 			transition: translate 0.18s ease-out;
 		}
 
+		.drawer[data-ending-style] {
+			translate: -100%;
+			transition-timing-function: ease-in;
+		}
+
+		:global(.drawer-overlay) {
+			transition: opacity 0.18s ease-out;
+		}
+
+		:global(.drawer-overlay[data-ending-style]) {
+			opacity: 0;
+		}
+
 		@starting-style {
 			.drawer {
 				translate: -100%;
+			}
+
+			:global(.drawer-overlay) {
+				opacity: 0;
 			}
 		}
 	}

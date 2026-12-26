@@ -13,7 +13,7 @@ declare global {
 
 		// interface Error {}
 		interface PageData {
-			account?: { name: string; email: string };
+			account?: { name: string; email: string; avatar?: string };
 		}
 		// interface PageState {}
 		// interface Platform {}

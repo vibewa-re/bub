@@ -71,7 +71,7 @@
 	}
 
 	::selection {
-		@apply bg-yellow text-blue;
+		@apply bg-blue-bright text-white;
 	}
 }
 

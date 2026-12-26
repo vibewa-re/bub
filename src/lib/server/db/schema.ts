@@ -29,6 +29,8 @@ export const settings = sqliteTable('settings', {
 		.notNull()
 		.default('open'),
 	signupDomains: text('signup_domains', { mode: 'json' }).$type<string[]>().notNull().default([]),
+	/** Whether browsers may ask gravatar.com for profile pictures. */
+	showGravatars: integer('show_gravatars', { mode: 'boolean' }).notNull().default(false),
 	/** How long clicks are kept. Null means until their link is deleted. */
 	clickRetentionDays: integer('click_retention_days'),
 	/** The active email settings, encrypted because they hold credentials. Null means email is off. */

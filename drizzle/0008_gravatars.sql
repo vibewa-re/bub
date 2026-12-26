@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `show_gravatars` integer DEFAULT false NOT NULL;
