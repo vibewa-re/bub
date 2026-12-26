@@ -1,8 +1,12 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import LinkForm from '#lib/components/LinkForm.svelte';
+	import Select from '#lib/components/Select.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+
+	let domain = $state(untrack(() => form?.values.domain || data.domains[0].id));
 </script>
 
 <svelte:head>
@@ -19,13 +23,11 @@
 	{#snippet before()}
 		<label class="field">
 			Domain
-			<select name="domain">
-				{#each data.domains as domain (domain.id)}
-					<option value={domain.id} selected={domain.id === form?.values.domain}>
-						{domain.hostname}
-					</option>
-				{/each}
-			</select>
+			<Select
+				name="domain"
+				bind:value={domain}
+				options={data.domains.map(({ id, hostname }) => ({ value: id, label: hostname }))}
+			/>
 		</label>
 	{/snippet}
 </LinkForm>

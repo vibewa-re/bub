@@ -15,7 +15,7 @@
 <div class="page">
 	<Header>
 		{#if data.signedIn}
-			<nav>
+			<nav class="flex gap-5">
 				<a href={resolve('/o')}>Organizations</a>
 				<form method="post" action={resolve('/logout')}>
 					<button class="text-button">Log out</button>
@@ -26,50 +26,13 @@
 		{/if}
 	</Header>
 
-	<main>
+	<main class="grid flex-1 grid-rows-[minmax(5rem,1fr)_auto] gap-8 pt-8">
 		<ShorteningUrl />
-		<div class="pitch">
-			<h1>Short links on your own domain.</h1>
+		<div class="flex flex-wrap items-center justify-between gap-x-8 gap-y-5">
+			<h1 class="text-2xl font-medium nav:text-4xl">Short links on your own domain.</h1>
 			{#if data.canSignUp && !data.signedIn}
 				<a class="button" href={resolve('/(auth)/signup')}>Sign up</a>
 			{/if}
 		</div>
 	</main>
 </div>
-
-<style>
-	.page {
-		display: flex;
-		flex-direction: column;
-		min-height: 100svh;
-		padding: calc(clamp(1.25rem, 2.5vw, 2rem) + var(--safe-top)) var(--gutter)
-			max(clamp(1.5rem, 3vw, 2.5rem), var(--safe-bottom));
-	}
-
-	main {
-		display: grid;
-		flex: 1;
-		grid-template-rows: minmax(5rem, 1fr) auto;
-		gap: clamp(1.75rem, 4svh, 3rem);
-		padding-top: 2rem;
-	}
-
-	.pitch {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 1.25rem 2rem;
-	}
-
-	h1 {
-		font-size: clamp(1.5rem, 2.6vw, 2.25rem);
-		font-weight: 500;
-		line-height: 1.15;
-	}
-
-	nav {
-		display: flex;
-		gap: 1.25rem;
-	}
-</style>

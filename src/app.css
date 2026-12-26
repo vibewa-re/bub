@@ -1,191 +1,249 @@
+@import 'tailwindcss' source('.');
 @import '@fontsource-variable/gabarito';
 
-/* `light-dark()` picks its first or second colour by the theme of the visitor's device. */
-:root {
-	--blue: #1010e8;
-	--navy: #0b0b3b;
-	--night: #0a0a24;
-	--yellow: #ffe14d;
+/* The link to the page that is open. */
+@custom-variant current (&[aria-current]);
 
-	/* Public pages: white on blue. `.app` below swaps these for the signed-in screens. */
-	--surface: light-dark(var(--blue), var(--night));
-	--text: #ffffff;
-	--faded: light-dark(#9c9cff, #6464c4);
-	--signal: var(--yellow);
-	--button: #ffffff;
-	--button-hover: var(--yellow);
-	--button-text: var(--blue);
-	--field: light-dark(#ffffff, #15153a);
-	--field-text: light-dark(var(--navy), #ffffff);
-	--field-border: light-dark(transparent, #6c6ca0);
+/* The only colours there are: Tailwind's own palette is switched off. */
+@theme static {
+	--color-*: initial;
 
-	/* The parts of the screen that a notch, rounded corners or the home indicator cover. */
-	--safe-top: env(safe-area-inset-top, 0px);
-	--safe-bottom: env(safe-area-inset-bottom, 0px);
-	--safe-left: env(safe-area-inset-left, 0px);
-	--safe-right: env(safe-area-inset-right, 0px);
-	--gutter: max(clamp(1.25rem, 3.5vw, 3.5rem), var(--safe-left), var(--safe-right));
+	--color-white: #ffffff;
+	--color-black: #08080a;
+	--color-navy: #0b0b3b;
+	--color-blue: #1010e8;
+	/* The same blue, lifted until it can be seen as a line or read as text on black. */
+	--color-blue-bright: #4646ff;
+	--color-blue-soft: #9a9aff;
+	--color-yellow: #ffe14d;
+	/* Red to read as text on black, then Tailwind's own reds to put white text on. */
+	--color-red: #ff8096;
+	--color-red-600: oklch(57.7% 0.245 27.325);
+	--color-red-700: oklch(50.5% 0.213 27.518);
+	--color-green: #4fd08a;
 
-	color-scheme: light dark;
-	font-family: 'Gabarito Variable', system-ui, sans-serif;
-	font-size: 112.5%;
-	line-height: 1.4;
-	color: var(--text);
-	background: var(--surface);
+	/* What colours are for. `.app` below changes a few of these for the signed-in screens. */
+	--color-surface: var(--color-black);
+	--color-ink: #ffffff;
+	--color-faded: #6c6c80;
+	--color-signal: var(--color-yellow);
+	--color-field: #141418;
+	--color-field-line: #6a6a7c;
+	--color-line: #2a2a32;
+	--color-muted: #1d1d23;
+
+	--font-sans: 'Gabarito Variable', system-ui, sans-serif;
+
+	/* From this width on, the sidebar is always visible. */
+	--breakpoint-nav: 60rem;
 }
 
-.app {
-	--surface: light-dark(#ffffff, var(--night));
-	--text: light-dark(var(--navy), #ececf8);
-	--faded: light-dark(#5d5d85, #a3a3c7);
-	--accent: light-dark(var(--blue), #9a9aff);
-	--signal: light-dark(#c4123a, #ff8096);
-	--success: light-dark(#0a7a3d, #4fd08a);
-	--button: light-dark(var(--blue), #4444ff);
-	--button-hover: light-dark(var(--navy), #5c5cff);
-	--button-text: #ffffff;
-	--field: var(--surface);
-	--field-text: var(--text);
-	--field-border: light-dark(#a3a3c7, #6c6ca0);
-	--header: light-dark(var(--blue), #17176e);
-	--line: light-dark(#dcdcec, #2b2b50);
-	--muted: light-dark(#f1f1f7, #1a1a38);
+@layer base {
+	:root {
+		/* The parts of the screen that a notch, rounded corners or the home indicator cover. */
+		--safe-top: env(safe-area-inset-top, 0px);
+		--safe-bottom: env(safe-area-inset-bottom, 0px);
+		--safe-left: env(safe-area-inset-left, 0px);
+		--safe-right: env(safe-area-inset-right, 0px);
+		--gutter: max(clamp(1.25rem, 3.5vw, 3.5rem), var(--safe-left), var(--safe-right));
 
-	color: var(--text);
-	background: var(--surface);
+		color-scheme: dark;
+		font-size: 112.5%;
+		line-height: 1.4;
+		@apply bg-surface text-ink;
+	}
+
+	a {
+		@apply underline decoration-1 underline-offset-4 hover:decoration-2;
+	}
+
+	button {
+		@apply cursor-pointer;
+	}
+
+	small {
+		@apply text-sm font-normal;
+	}
+
+	:focus-visible {
+		outline: 3px solid var(--focus, var(--color-blue-bright));
+		outline-offset: var(--focus-offset, 3px);
+	}
+
+	::selection {
+		@apply bg-yellow text-blue;
+	}
 }
 
-*,
-*::before,
-*::after {
-	box-sizing: border-box;
-	margin: 0;
-}
+@layer components {
+	/* A public page, which fills the screen. */
+	.page {
+		@apply flex min-h-svh flex-col;
+		padding: calc(1.5rem + var(--safe-top)) var(--gutter) max(2rem, var(--safe-bottom));
+	}
 
-a {
-	color: inherit;
-	text-underline-offset: 0.18em;
-	text-decoration-thickness: 0.08em;
-}
+	/* The signed-in screens. */
+	.app {
+		--color-surface: #101014;
+		--color-ink: #ededf2;
+		--color-faded: #a0a0b0;
+		--color-signal: var(--color-red);
+		--color-field: #18181d;
 
-a:hover {
-	text-decoration-thickness: 0.16em;
-}
+		h1 {
+			@apply text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl;
+		}
 
-button,
-input,
-select,
-textarea {
-	font: inherit;
-}
+		h2 {
+			@apply text-xl font-semibold;
+		}
+	}
 
-:focus-visible {
-	outline: 3px solid var(--button-hover);
-	outline-offset: 3px;
-}
+	.wordmark {
+		@apply text-3xl leading-none font-black tracking-tight no-underline;
+	}
 
-::selection {
-	color: var(--blue);
-	background: var(--yellow);
-}
+	.title {
+		@apply mb-8 flex flex-wrap items-center justify-between gap-4;
+	}
 
-.button {
-	display: inline-block;
-	justify-self: start;
-	padding: 0.7em 1.5em 0.75em;
-	border: 0;
-	border-radius: 0.5rem;
-	font-weight: 700;
-	line-height: 1.2;
-	text-align: center;
-	text-decoration: none;
-	color: var(--button-text);
-	background: var(--button);
-	cursor: pointer;
-}
+	/* What opens from a button, over the rest of the page. */
+	.menu {
+		@apply z-20 rounded-xl border border-line bg-surface p-2 text-ink shadow-2xl outline-none;
+	}
 
-.button:hover {
-	background: var(--button-hover);
-}
+	.overlay {
+		@apply fixed inset-0 z-10 bg-black/70;
+	}
 
-.button:disabled {
-	opacity: 0.6;
-	cursor: progress;
-}
+	.dialog {
+		@apply fixed top-1/2 left-1/2 z-10 grid max-h-[calc(100dvh-2rem)] w-[min(28rem,100vw-2rem)] -translate-1/2 gap-5 overflow-y-auto rounded-xl border border-line bg-surface p-6 text-ink shadow-2xl;
+	}
 
-.text-button {
-	flex: none;
-	justify-self: start;
-	padding: 0;
-	border: 0;
-	color: inherit;
-	text-decoration: underline;
-	text-decoration-thickness: 0.08em;
-	text-underline-offset: 0.18em;
-	background: none;
-	cursor: pointer;
-}
+	/* A square button with only a drawing in it. */
+	.icon {
+		@apply grid size-10 flex-none place-items-center rounded-lg hover:bg-white/10;
 
-.text-button:hover {
-	text-decoration-thickness: 0.16em;
-}
+		svg {
+			@apply size-6;
+		}
+	}
 
-.form {
-	display: grid;
-	gap: 1.25rem;
-}
+	.nav-link,
+	.menu-link {
+		@apply flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left font-medium no-underline current:font-bold;
 
-.field {
-	display: grid;
-	gap: 0.35rem;
-	font-weight: 500;
-}
+		svg {
+			@apply size-5 flex-none;
+		}
+	}
 
-.field :is(input, select, textarea),
-.input {
-	width: 100%;
-	min-width: 0;
-	padding: 0.7em 0.85em;
-	border: 1px solid var(--field-border);
-	border-radius: 0.5rem;
-	font-weight: 400;
-	color: var(--field-text);
-	background: var(--field);
-}
+	.nav-link {
+		@apply hover:bg-white/10 current:bg-blue;
+	}
 
-.fieldset {
-	display: grid;
-	gap: 0.6rem;
-	min-width: 0;
-	padding: 0;
-	border: 0;
-}
+	.menu-link {
+		@apply outline-none current:text-blue-soft data-highlighted:bg-muted;
+	}
 
-.fieldset legend {
-	padding: 0 0 0.6rem;
-	font-size: 1.35rem;
-	font-weight: 600;
-}
-.choice {
-	display: flex;
-	gap: 0.6rem;
-	align-items: baseline;
-}
+	.rows {
+		@apply border-t border-line;
 
-.choice input {
-	accent-color: var(--accent);
-}
+		> li {
+			@apply flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-4;
+		}
+	}
 
-small {
-	font-size: 0.875rem;
-	font-weight: 400;
-}
+	/* What a row is about: a link, a domain or an organization. */
+	.name {
+		@apply text-lg font-semibold wrap-anywhere;
+	}
 
-.error {
-	font-weight: 500;
-	color: var(--signal);
-}
+	a.name {
+		@apply text-blue-soft;
+	}
 
-.error:empty {
-	display: none;
+	/* A name and a number per row. */
+	.table {
+		@apply w-full;
+
+		:is(th, td) {
+			@apply border-b border-line py-2.5 text-left wrap-anywhere;
+		}
+
+		th {
+			@apply font-medium text-faded;
+		}
+
+		:is(th, td):last-child {
+			@apply pl-4 text-right wrap-normal tabular-nums;
+		}
+	}
+
+	.button {
+		@apply inline-flex items-center gap-2 justify-self-start rounded-lg bg-blue px-6 py-3 text-center leading-tight font-bold text-white no-underline hover:bg-blue-bright disabled:cursor-progress disabled:opacity-60;
+
+		svg {
+			@apply -mx-1 size-5 flex-none;
+		}
+
+		&.quiet {
+			@apply bg-white/10 hover:bg-white/20;
+		}
+
+		&.danger {
+			@apply bg-red-600 hover:bg-red-700;
+		}
+	}
+
+	.text-button {
+		@apply inline-flex flex-none items-center gap-1 justify-self-start underline decoration-1 underline-offset-4 hover:decoration-2;
+
+		svg {
+			@apply size-4;
+		}
+	}
+
+	/* A short fact next to a row's name. */
+	.badge {
+		@apply inline-flex flex-none items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-sm font-medium tabular-nums;
+
+		svg {
+			@apply size-4;
+		}
+	}
+
+	.form {
+		@apply grid gap-5;
+	}
+
+	.field {
+		@apply grid gap-1.5 font-medium;
+	}
+
+	.field :is(input, select, textarea),
+	.input {
+		@apply w-full min-w-0 rounded-lg border border-field-line bg-field px-3.5 py-3 font-normal text-ink;
+	}
+
+	.choice {
+		@apply flex cursor-pointer items-start gap-2.5;
+	}
+
+	.radio,
+	.checkbox {
+		@apply mt-px size-5 flex-none border border-field-line bg-field;
+	}
+
+	.radio {
+		@apply rounded-full data-[state=checked]:border-6 data-[state=checked]:border-blue-bright data-[state=checked]:bg-white;
+	}
+
+	.checkbox {
+		@apply grid place-items-center rounded-md data-[state=checked]:border-blue-bright data-[state=checked]:bg-blue-bright data-[state=checked]:text-white;
+	}
+
+	.error {
+		@apply font-medium text-signal empty:hidden;
+	}
 }

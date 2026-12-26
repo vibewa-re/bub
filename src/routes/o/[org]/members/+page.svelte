@@ -1,59 +1,111 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
 	import CopyField from '#lib/components/CopyField.svelte';
+	import FormDialog from '#lib/components/FormDialog.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import Select from '#lib/components/Select.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	const roles = ['viewer', 'editor', 'admin'];
+	const roles = ['viewer', 'editor', 'admin'].map((role) => ({ value: role, label: role }));
+
+	let invitedRole = $state('viewer');
+	const roleForms: Record<string, HTMLFormElement> = {};
+
+	// Waits for the choice to reach the form's hidden field.
+	async function changeRole(member: string) {
+		await tick();
+		roleForms[member].requestSubmit();
+	}
+
+	let inviting = $state(false);
+	// Emptied when the dialog opens or closes, so an error only shows up where it belongs.
+	let message = $derived(form?.message);
 </script>
 
 <svelte:head>
 	<title>Members · bub</title>
 </svelte:head>
 
-<div class="title"><h1>Members</h1></div>
+<div class="title">
+	<h1>Members</h1>
+	{#if data.org.canAdmin}
+		<FormDialog
+			title="Invite someone"
+			bind:open={inviting}
+			onOpenChange={() => (message = undefined)}
+		>
+			<form
+				class="form"
+				method="post"
+				action="?/invite"
+				{@attach enhance(() => async ({ result, update }) => {
+					await update();
+					if (result.type === 'success') inviting = false;
+				})}
+			>
+				<label class="field">
+					Email
+					<input type="email" name="email" autocomplete="off" required />
+				</label>
+				<label class="field">
+					Role
+					<Select name="role" options={roles} bind:value={invitedRole} />
+				</label>
+				<p class="error" role="alert">{message ?? ''}</p>
+				<button class="button">
+					{data.emailOn ? 'Send invitation' : 'Create invitation link'}
+				</button>
+			</form>
+		</FormDialog>
+	{/if}
+</div>
 
-<p class="error" role="alert">{form?.message ?? ''}</p>
+<p class="error not-empty:mb-6" role="alert">{inviting ? '' : (message ?? '')}</p>
+<p class="not-empty:mb-6" role="status">{form?.notice ?? ''}</p>
 
 <ul class="rows">
 	{#each data.members as member (member.id)}
 		<li>
-			<div class="person">
-				<strong>{member.name}</strong>
-				<span>{member.email}</span>
+			<div class="grid min-w-0 wrap-anywhere">
+				<strong class="font-semibold">{member.name}</strong>
+				<span class="text-faded">{member.email}</span>
 			</div>
 			{#if data.org.canAdmin && !member.isSelf}
-				<div class="controls">
+				<div class="flex items-center gap-4">
 					<form
 						method="post"
 						action="?/role"
+						bind:this={roleForms[member.id]}
 						{@attach enhance(() => {
 							return ({ update }) => update({ reset: false });
 						})}
 					>
 						<input type="hidden" name="member" value={member.id} />
-						<select
-							class="input"
+						<Select
 							name="role"
-							aria-label="Role of {member.name}"
+							label="Role of {member.name}"
+							options={roles}
 							value={member.role}
-							onchange={(event) => event.currentTarget.form?.requestSubmit()}
-						>
-							{#each roles as role (role)}<option>{role}</option>{/each}
-						</select>
+							onValueChange={() => changeRole(member.id)}
+						/>
 					</form>
-					<form
-						method="post"
+					<ConfirmDialog
+						title="Remove member"
+						confirm="Remove"
 						action="?/remove"
-						{@attach enhance(({ cancel }) => {
-							if (!confirm(`Remove ${member.name} from ${data.org.name}?`)) cancel();
-						})}
+						fields={{ member: member.id }}
 					>
-						<input type="hidden" name="member" value={member.id} />
-						<button class="text-button" aria-label="Remove {member.name}">Remove</button>
-					</form>
+						{#snippet trigger(props)}
+							<button {...props} class="text-button" aria-label="Remove {member.name}">
+								Remove
+							</button>
+						{/snippet}
+						<strong>{member.name}</strong> will lose access to {data.org.name}.
+					</ConfirmDialog>
 				</div>
 			{:else}
 				<span>{member.role}</span>
@@ -62,77 +114,29 @@
 	{/each}
 </ul>
 
-{#if data.org.canAdmin}
-	<section class="narrow">
-		<h2>Invite someone</h2>
-		<form class="form" method="post" action="?/invite" {@attach enhance()}>
-			<label class="field">
-				Email
-				<input type="email" name="email" autocomplete="off" required />
-			</label>
-			<label class="field">
-				Role
-				<select name="role">
-					{#each roles as role (role)}<option>{role}</option>{/each}
-				</select>
-			</label>
-			<button class="button">{data.emailOn ? 'Send invitation' : 'Create invitation link'}</button>
-			<p role="status">{form?.notice ?? ''}</p>
-		</form>
+{#if data.invitations.length > 0}
+	<section class="mt-12 grid gap-4">
+		<h2>Pending invitations</h2>
+		<p>Each link works for 7 days, and only for its recipient.</p>
+		<ul class="rows">
+			{#each data.invitations as invitation (invitation.id)}
+				<li>
+					<div class="grid min-w-0 wrap-anywhere">
+						<strong class="font-semibold">{invitation.email}</strong>
+						<span class="text-faded">{invitation.role}</span>
+					</div>
+					<form method="post" action="?/cancel" {@attach enhance()}>
+						<input type="hidden" name="invitation" value={invitation.id} />
+						<button class="text-button" aria-label="Cancel invitation for {invitation.email}">
+							Cancel
+						</button>
+					</form>
+					<CopyField
+						value="{page.url.origin}/invite/{invitation.id}"
+						label="Invitation link for {invitation.email}"
+					/>
+				</li>
+			{/each}
+		</ul>
 	</section>
-
-	{#if data.invitations.length > 0}
-		<section>
-			<h2>Pending invitations</h2>
-			<p>Each link works for 7 days, and only for its recipient.</p>
-			<ul class="rows">
-				{#each data.invitations as invitation (invitation.id)}
-					<li>
-						<div class="person">
-							<strong>{invitation.email}</strong>
-							<span>{invitation.role}</span>
-						</div>
-						<form method="post" action="?/cancel" {@attach enhance()}>
-							<input type="hidden" name="invitation" value={invitation.id} />
-							<button class="text-button" aria-label="Cancel invitation for {invitation.email}">
-								Cancel
-							</button>
-						</form>
-						<CopyField
-							value="{page.url.origin}/invite/{invitation.id}"
-							label="Invitation link for {invitation.email}"
-						/>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
 {/if}
-
-<style>
-	section {
-		display: grid;
-		gap: 1rem;
-		margin-top: 3rem;
-	}
-
-	.person {
-		display: grid;
-		min-width: 0;
-		overflow-wrap: anywhere;
-	}
-
-	.person strong {
-		font-weight: 600;
-	}
-
-	.person span {
-		color: var(--faded);
-	}
-
-	.controls {
-		display: flex;
-		gap: 1rem;
-		align-items: center;
-	}
-</style>

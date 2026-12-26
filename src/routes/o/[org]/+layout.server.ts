@@ -1,7 +1,13 @@
-import { requireMember } from '#lib/server/access.ts';
+import { listOrganizations, requireMember, requireUser } from '#lib/server/access.ts';
+import { canCreateOrganization } from '#lib/server/settings.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = (event) => {
 	const { name, slug, canEdit, canAdmin } = requireMember(event);
-	return { org: { name, slug, canEdit, canAdmin } };
+	const user = requireUser(event.locals);
+	return {
+		org: { name, slug, canEdit, canAdmin },
+		organizations: listOrganizations(user.email),
+		canCreate: canCreateOrganization(user)
+	};
 };

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Plus from '@lucide/svelte/icons/plus';
 	import { resolve } from '$app/paths';
 	import AppShell from '#lib/components/AppShell.svelte';
 	import type { PageProps } from './$types';
@@ -14,7 +15,7 @@
 	<div class="title">
 		<h1>Organizations</h1>
 		{#if data.canCreate}
-			<a class="button" href={resolve('/new')}>New organization</a>
+			<a class="button" href={resolve('/new')}><Plus />New organization</a>
 		{/if}
 	</div>
 
@@ -22,7 +23,9 @@
 		<ul class="rows">
 			{#each data.organizations as organization (organization.slug)}
 				<li>
-					<a href={resolve('/o/[org]', { org: organization.slug })}>{organization.name}</a>
+					<a class="name" href={resolve('/o/[org]', { org: organization.slug })}>
+						{organization.name}
+					</a>
 				</li>
 			{/each}
 		</ul>
@@ -32,12 +35,3 @@
 		<p>You're not in an organization yet. Ask for an invitation link to join one.</p>
 	{/if}
 </AppShell>
-
-<style>
-	li a {
-		font-size: 1.2rem;
-		font-weight: 600;
-		color: var(--accent);
-		overflow-wrap: anywhere;
-	}
-</style>

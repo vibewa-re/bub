@@ -20,7 +20,7 @@
 </script>
 
 <figure>
-	<figcaption>
+	<figcaption class="text-faded tabular-nums">
 		{#if selected}
 			{format.format(selected.start)}: {clicks(selected.clicks)}
 		{:else}
@@ -28,54 +28,25 @@
 		{/if}
 	</figcaption>
 	<div
-		class="bars"
+		class="my-2 flex h-36 border-b border-field-line"
 		role="img"
 		aria-label="Clicks per {unit} from {first} to {last}, up to {highest}"
 		onpointerleave={() => (pointed = null)}
 	>
 		{#each bars as bar (bar.start)}
-			<div class="column" role="presentation" onpointerenter={() => (pointed = bar.start)}>
-				<div class="bar" style:height="{highest && (bar.clicks / highest) * 100}%"></div>
+			<div
+				class="flex min-w-0 flex-1 items-end px-px hover:bg-line"
+				role="presentation"
+				onpointerenter={() => (pointed = bar.start)}
+			>
+				<div
+					class="w-full bg-blue-soft"
+					style:height="{highest && (bar.clicks / highest) * 100}%"
+				></div>
 			</div>
 		{/each}
 	</div>
-	<div class="range"><span>{first}</span><span>{last} (UTC)</span></div>
+	<div class="flex justify-between text-sm text-faded tabular-nums">
+		<span>{first}</span><span>{last} (UTC)</span>
+	</div>
 </figure>
-
-<style>
-	figcaption,
-	.range {
-		color: var(--faded);
-		font-variant-numeric: tabular-nums;
-	}
-
-	.bars {
-		display: flex;
-		height: 9rem;
-		margin: 0.5rem 0 0.35rem;
-		border-bottom: 1px solid var(--field-border);
-	}
-
-	.column {
-		display: flex;
-		flex: 1;
-		align-items: end;
-		min-width: 0;
-		padding: 0 1px;
-	}
-
-	.column:hover {
-		background: var(--line);
-	}
-
-	.bar {
-		width: 100%;
-		background: var(--accent);
-	}
-
-	.range {
-		display: flex;
-		justify-content: space-between;
-		font-size: 0.875rem;
-	}
-</style>

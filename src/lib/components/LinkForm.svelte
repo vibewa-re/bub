@@ -1,6 +1,8 @@
 <script lang="ts">
+	import Plus from '@lucide/svelte/icons/plus';
 	import { untrack, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
+	import Checkbox from '#lib/components/Checkbox.svelte';
 
 	let {
 		action,
@@ -25,7 +27,7 @@
 </script>
 
 <form
-	class="form narrow"
+	class="form max-w-xl"
 	method="post"
 	{action}
 	{@attach enhance(() => {
@@ -59,10 +61,10 @@
 		/>
 		<small>Use / for the domain itself</small>
 	</label>
-	<fieldset>
-		<legend>Aliases</legend>
+	<fieldset class="grid min-w-0 gap-2.5">
+		<legend class="pb-1.5 font-medium">Aliases</legend>
 		{#each paths.slice(1), index}
-			<div class="alias">
+			<div class="flex items-center gap-4">
 				<input
 					class="input"
 					name="path"
@@ -77,37 +79,14 @@
 				</button>
 			</div>
 		{/each}
-		<button class="text-button" type="button" onclick={() => paths.push('')}>Add alias</button>
+		<button class="text-button" type="button" onclick={() => paths.push('')}>
+			<Plus />Add alias
+		</button>
 	</fieldset>
-	<label class="choice">
-		<input type="checkbox" name="indexable" bind:checked={indexable} />
-		Let search engines index this link
-	</label>
+	<Checkbox name="indexable" bind:checked={indexable}>Let search engines index this link</Checkbox>
 	<p class="error" role="alert">{message ?? ''}</p>
-	<div class="submit">
+	<div class="flex items-center gap-4">
 		<button class="button" disabled={pending}>{submit}</button>
 		<span role="status">{saved ? 'Saved' : ''}</span>
 	</div>
 </form>
-
-<style>
-	fieldset {
-		display: grid;
-		gap: 0.6rem;
-		min-width: 0;
-		padding: 0;
-		border: 0;
-	}
-
-	legend {
-		padding: 0 0 0.35rem;
-		font-weight: 500;
-	}
-
-	.alias,
-	.submit {
-		display: flex;
-		gap: 1rem;
-		align-items: center;
-	}
-</style>

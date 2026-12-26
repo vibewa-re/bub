@@ -1,0 +1,54 @@
+<script lang="ts" generics="Value extends string">
+	import Check from '@lucide/svelte/icons/check';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import { Select } from 'bits-ui';
+
+	let {
+		name,
+		options,
+		value = $bindable(),
+		label,
+		onValueChange
+	}: {
+		name: string;
+		options: { value: Value; label: string }[];
+		value: Value;
+		/** Only needed outside a `<label>`. */
+		label?: string;
+		onValueChange?: () => void;
+	} = $props();
+
+	let selected = $derived(options.find((option) => option.value === value)?.label);
+</script>
+
+<Select.Root
+	type="single"
+	{name}
+	items={options}
+	bind:value={() => value, (chosen) => (value = chosen)}
+	{onValueChange}
+>
+	<Select.Trigger
+		class="input flex items-center justify-between gap-2 text-left"
+		aria-label={label && `${label}: ${selected}`}
+	>
+		<span class="truncate">{selected}</span>
+		<ChevronDown class="size-5 flex-none text-faded" />
+	</Select.Trigger>
+	<Select.Portal>
+		<Select.Content
+			class="menu max-h-(--bits-select-content-available-height) min-w-(--bits-select-anchor-width) overflow-y-auto"
+			sideOffset={4}
+			collisionPadding={8}
+		>
+			{#each options as option (option.value)}
+				<Select.Item class="menu-link cursor-pointer" value={option.value} label={option.label}>
+					{#snippet children({ selected })}
+						<span class="truncate">{option.label}</span>
+						{#if selected}<Check class="ml-auto" />{/if}
+					{/snippet}
+				</Select.Item>
+			{/each}
+		</Select.Content>
+	</Select.Portal>
+</Select.Root>
