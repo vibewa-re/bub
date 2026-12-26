@@ -151,6 +151,141 @@ describe('a short link', () => {
 	});
 });
 
+describe('the links page', () => {
+	/** Creates an organization with a domain, and links on it from oldest to newest. */
+	async function organizationWith(links: { paths: string[]; destination?: string }[]) {
+		const name = `Searched${++counter}`;
+		const slug = await bub.createOrganization(owner, name);
+		const hostname = `${name.toLowerCase()}.localhost`;
+		const reply = await owner.submit(`/o/${slug}/domains`, { hostname });
+		const domain = reply.location!.split('/').pop()!;
+		const insertLink = bub.db.prepare(
+			'INSERT INTO link (id, domain_id, destination, created_at) VALUES (?, ?, ?, ?)'
+		);
+		const insertPath = bub.db.prepare('INSERT INTO link_path VALUES (?, ?, ?, ?)');
+		bub.db.transaction(() => {
+			links.forEach(({ paths, destination = 'https://example.com/' }, index) => {
+				const id = `${slug}-${index}`;
+				// Pairs share a moment, as links created by a script could.
+				insertLink.run(id, domain, destination, Math.floor(index / 2));
+				paths.forEach((path, position) => insertPath.run(domain, path, id, position));
+			});
+		})();
+
+		return {
+			hostname,
+			/** The main paths listed for a query, and the text around them. */
+			list: async (query = '') => {
+				const { status, body } = await owner.get(`/o/${slug}${query}`);
+				expect(status).toBe(200);
+				const paths = [...body.matchAll(/aria-label="Copy [^/"]+\/([^"]*)"/g)].map(
+					([, path]) => path
+				);
+				return {
+					paths,
+					body,
+					position: /Page (?:<!--.*?-->)*(\d+)(?:<!--.*?-->)* of (?:<!--.*?-->)*(\d+)/
+						.exec(body)
+						?.slice(1)
+						.map(Number),
+					previous: /href="([^"]*)" rel="prev"/.exec(body)?.[1].replaceAll('&amp;', '&'),
+					next: /href="([^"]*)" rel="next"/.exec(body)?.[1].replaceAll('&amp;', '&')
+				};
+			}
+		};
+	}
+
+	test('finds links by path, alias, domain and destination', async () => {
+		const { hostname, list } = await organizationWith([
+			{ paths: ['menu', 'food/Lunch'], destination: 'https://shop.example/Winter?a=100%25' },
+			{ paths: ['café'], destination: 'https://other.example/' },
+			{ paths: ['a_b'], destination: 'https://other.example/x' },
+			{ paths: [''], destination: 'https://home.example/' }
+		]);
+		const search = async (text: string) =>
+			(await list(`?q=${encodeURIComponent(text)}`)).paths.sort();
+
+		expect(await search('MENU')).toEqual(['menu']);
+		expect(await search('lunch')).toEqual(['menu']);
+		expect(await search('  winter ')).toEqual(['menu']);
+		expect(await search('https://other.example')).toEqual(['a_b', 'café']);
+		expect(await search(hostname)).toHaveLength(4);
+		expect(await search(`https://${hostname}/caf%C3%A9`)).toEqual(['café']);
+		expect(await search(`${hostname}/menu`)).toEqual(['menu']);
+		// These mean something to SQL's LIKE or to URLs, but are plain text here.
+		expect(await search('%')).toEqual(['menu']);
+		expect(await search('a_b')).toEqual(['a_b']);
+		expect(await search('m_nu')).toEqual([]);
+		expect(await search("'")).toEqual([]);
+	});
+
+	test('says when nothing matches, and keeps the search in its field', async () => {
+		const { list } = await organizationWith([{ paths: ['menu'] }]);
+		const { paths, body } = await list('?q=%22%3Cb%3Enope');
+		expect(paths).toEqual([]);
+		expect(body).toContain('value="&quot;&lt;b>nope"');
+		expect(body).toMatch(/No\s+(<!--.*?-->)*links match/);
+		expect(body).not.toContain('No links yet.');
+		expect((await list('?q=')).paths).toEqual(['menu']);
+	});
+
+	test("doesn't find links of other organizations", async () => {
+		await organizationWith([{ paths: ['secret-plan'] }]);
+		const { list } = await organizationWith([{ paths: ['menu'] }]);
+		expect((await list('?q=secret')).paths).toEqual([]);
+	});
+
+	test('shows every link once across its pages, newest first', async () => {
+		const names = Array.from({ length: 53 }, (_, index) => `link-${index}`);
+		const { list } = await organizationWith(names.map((name) => ({ paths: [name, `x${name}`] })));
+
+		const first = await list();
+		expect(first).toMatchObject({ position: [1, 3], previous: undefined });
+		const second = await list(first.next!.replace(/^[^?]*/, ''));
+		expect(second.position).toEqual([2, 3]);
+		const third = await list(second.next!.replace(/^[^?]*/, ''));
+		expect(third).toMatchObject({ position: [3, 3], next: undefined });
+
+		expect([first, second, third].map(({ paths }) => paths.length)).toEqual([25, 25, 3]);
+		const all = [first, second, third].flatMap(({ paths }) => paths);
+		expect(new Set(all)).toEqual(new Set(names));
+		expect(first.paths[0]).toBe('link-52');
+		expect(third.paths.at(-1)).toMatch(/^link-[01]$/);
+	});
+
+	test('keeps the search while paging', async () => {
+		const { list } = await organizationWith(
+			Array.from({ length: 60 }, (_, index) => ({
+				paths: [`p${index}`],
+				destination: index % 2 ? 'https://example.com/?a&b' : 'https://example.com/'
+			}))
+		);
+		const first = await list('?q=a%26b');
+		expect(first.position).toEqual([1, 2]);
+		const second = await list(first.next!.replace(/^[^?]*/, ''));
+		expect(second.position).toEqual([2, 2]);
+		expect(second.paths).toHaveLength(5);
+		expect(second.previous).toContain('q=a%26b&page=1');
+	});
+
+	test('falls back to a page that exists', async () => {
+		const { list } = await organizationWith(
+			Array.from({ length: 26 }, (_, index) => ({ paths: [`p${index}`] }))
+		);
+		for (const page of ['0', '-3', 'x', '', '1.9']) {
+			expect((await list(`?page=${page}`)).position, page).toEqual([1, 2]);
+		}
+		for (const page of ['3', '99999999999999999999', 'Infinity']) {
+			expect((await list(`?page=${page}`)).position, page).toEqual([2, 2]);
+		}
+	});
+
+	test('has no pages for a few links', async () => {
+		const { list } = await organizationWith([{ paths: ['menu'] }]);
+		expect((await list()).position).toBeUndefined();
+	});
+});
+
 describe('an address without a link', () => {
 	test('shows the page chosen for its domain', async () => {
 		const { hostname, id } = await addDomain();

@@ -49,7 +49,7 @@
 				class="font-medium decoration-2 not-hover:not-current:no-underline"
 				href="{resolve('/o/[org]/links/[link]', params)}{days ? `?days=${days}` : ''}"
 				aria-current={data.days === days ? 'true' : undefined}
-				data-sveltekit-noscroll
+				data-sveltekit-reset="false"
 			>
 				{label}
 			</a>
