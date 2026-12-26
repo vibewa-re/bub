@@ -169,6 +169,10 @@ Email is optional and set up by an administrator under Instance settings, throug
 
 With email on, everyone has to confirm their address before they can log in, including people who signed up earlier. Changing an address takes effect once the new one is confirmed too. bub then also offers password resets and emails invitations. Without it, admins copy invitation links and send them themselves, and limiting signups to email domains only keeps out people who don't know those domains.
 
+## Avatars
+
+Avatars come from [Gravatar](https://gravatar.com). The browser asks for them with a hash of the account's email address, and people without a Gravatar get their initial instead.
+
 ## Development
 
 Requires Node.js 22.18 or newer.
