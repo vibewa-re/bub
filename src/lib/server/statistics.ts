@@ -1,22 +1,26 @@
 import { and, count, eq, gte, sql } from 'drizzle-orm';
+import { DAY, firstKeptDay } from '#lib/server/click-retention.ts';
 import { db } from '#lib/server/db/index.ts';
 import { click } from '#lib/server/db/schema.ts';
 
-const DAY = 86_400_000;
 /** Longer ranges are shown per month, to keep the bars wide enough to read. */
 const MAX_DAILY_BARS = 92;
 const MAX_REFERRERS = 10;
 
-/** Counts people's clicks on a link, over the last `days` days (in UTC) or since it was created. */
+/**
+ * Counts people's clicks on a link, over the last `days` days (in UTC) or since it was created,
+ * as far back as clicks are kept.
+ */
 export function linkStatistics(link: { id: string; createdAt: Date }, days: number | null) {
 	const today = Math.floor(Date.now() / DAY);
+	const firstKept = firstKeptDay();
 	const first = days
 		? today - days + 1
-		: Math.min(Math.floor(link.createdAt.getTime() / DAY), today - 6);
+		: Math.max(Math.min(Math.floor(link.createdAt.getTime() / DAY), today - 6), firstKept ?? 0);
 	const inPeriod = and(
 		eq(click.linkId, link.id),
 		eq(click.bot, false),
-		days ? gte(click.createdAt, new Date(first * DAY)) : undefined
+		days || firstKept !== null ? gte(click.createdAt, new Date(first * DAY)) : undefined
 	);
 
 	const unit = today - first < MAX_DAILY_BARS ? 'day' : 'month';

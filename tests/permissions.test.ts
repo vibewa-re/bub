@@ -410,6 +410,7 @@ describe('the instance', () => {
 			const before = [settings(), administrators()];
 			for (const [target, fields] of [
 				['/admin?/save', { signupMode: 'invite' }],
+				['/admin?/clicks', { keep: '30' }],
 				['/admin?/add', { email: emailOf('Outsider') }],
 				['/admin?/remove', { user: bub.userId('Root') }],
 				['/admin/email?/test', { provider: 'smtp' }],

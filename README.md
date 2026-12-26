@@ -57,7 +57,7 @@ This writes the whole database to a file, and bub can keep running meanwhile:
 docker compose exec -T bub node backup.ts > bub-backup.db
 ```
 
-Keep the file private, because it contains everyone's email addresses and password hashes. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email has to be set up again after restoring.
+Keep the file private, because it contains everyone's email addresses and password hashes. If you [limit how long clicks are kept](#click-history), older backups still contain the deleted ones. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email has to be set up again after restoring.
 
 For a backup every night at four, create the directory `backups`, run `crontab -e` and add this line with the path of your own directory. It keeps the last 30 days:
 
@@ -162,6 +162,10 @@ A domain needs two DNS records, which bub shows after you add it:
 To check the second one, bub opens the domain itself. Some networks don't let a server reach its own public address, so bub can report that a domain doesn't lead to it although it works for everyone else. Links work either way.
 
 Names ending in `.localhost` need neither record.
+
+## Click history
+
+For each click, bub stores the time, the path, the site it came from and the browser's user agent, but no IP address. It keeps them until the link is deleted, unless an administrator sets a limit under Instance settings. Older clicks are then deleted automatically, within an hour after a day (in UTC) gets too old, and no longer count towards the totals.
 
 ## Email
 
