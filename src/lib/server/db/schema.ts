@@ -110,10 +110,18 @@ export const click = sqliteTable(
 		path: text('path').notNull(),
 		referrer: text('referrer'),
 		userAgent: text('user_agent'),
+		/** Kept, but left out of all numbers. */
+		bot: integer('bot', { mode: 'boolean' }).notNull().default(false),
 		createdAt: createdAt()
 	},
 	// Covers the statistics queries, so they don't have to read every click itself.
 	(table) => [
-		index('click_statistics_idx').on(table.linkId, table.createdAt, table.path, table.referrer)
+		index('click_statistics_idx').on(
+			table.linkId,
+			table.bot,
+			table.createdAt,
+			table.path,
+			table.referrer
+		)
 	]
 );

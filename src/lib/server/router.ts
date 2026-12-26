@@ -1,6 +1,7 @@
 import { ORIGIN } from '$app/env/private';
 import type { RequestEvent } from '@sveltejs/kit';
 import { and, eq, isNotNull } from 'drizzle-orm';
+import { isBot } from '#lib/server/bots.ts';
 import { db } from '#lib/server/db/index.ts';
 import { click, domain, link, linkPath } from '#lib/server/db/schema.ts';
 import { trimSlashes } from '#lib/server/links.ts';
@@ -42,13 +43,21 @@ export function serveShortDomain(event: RequestEvent, hostname: string): Respons
 		return page(defaultNotFound);
 	}
 
+	// The browser is only guessing that someone will click. Refused, it asks again if they do,
+	// so the click is counted then.
+	if (event.request.headers.get('sec-purpose')?.startsWith('prefetch')) {
+		return new Response(null, { status: 503, headers: { 'cache-control': 'no-store' } });
+	}
+
 	if (event.request.method === 'GET') {
+		const userAgent = event.request.headers.get('user-agent');
 		db.insert(click)
 			.values({
 				linkId: target.id,
 				path,
 				referrer: event.request.headers.get('referer'),
-				userAgent: event.request.headers.get('user-agent')
+				userAgent,
+				bot: isBot(userAgent)
 			})
 			.run();
 	}

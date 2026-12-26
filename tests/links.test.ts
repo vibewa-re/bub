@@ -252,6 +252,62 @@ describe('click statistics', () => {
 		});
 	});
 
+	test('leave out bots, which are still redirected', async () => {
+		const { hostname, id } = await addDomain();
+		const link = await addLink(id, { paths: ['/menu'] });
+		const bots = [
+			null,
+			'curl/8.19.0',
+			'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)',
+			'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)',
+			'WhatsApp/2.24.6.77 A',
+			'TelegramBot (like TwitterBot)',
+			'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+			'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
+		];
+		for (const userAgent of bots) {
+			const { status } = await bub.open(hostname, '/menu', { userAgent });
+			expect(status, `redirecting ${userAgent}`).toBe(302);
+		}
+		await bub.open(hostname, '/menu');
+
+		expect(await rows(link)).toContain('/menu: 1');
+		expect((await chartOf(link)).highest).toBe(1);
+		const { body } = await owner.get('/o/market');
+		const listed = body.split('<li').find((item) => item.includes(link));
+		expect(listed).toContain('title="1 click"');
+		const kept = bub.db.prepare('SELECT count(*) FROM click WHERE link_id = ? AND bot = 1').pluck();
+		expect(kept.get(link.split('/').pop())).toBe(bots.length);
+	});
+
+	test('include people in the browsers built into apps', async () => {
+		const { hostname, id } = await addDomain();
+		const link = await addLink(id, { paths: ['/menu'] });
+		const apps = [
+			'Mozilla/5.0 (Linux; Android 16; SM-A075M Build/BP4A.251205.006; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/159.0.8154.107 Mobile Safari/537.36 TwitterAndroid/12.52.0-prod.01 (312520001-r-01) SM-A075M/16 (samsung;SM-A075M;samsung;a07ub;0;;1;2015)',
+			'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 370.0.0.26.81 (iPhone15,2; iOS 18_3; en_US; en; scale=3.00; 1179x2556; 698600513)',
+			'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22D60 [FBAN/FBIOS;FBAV/500.0.0.50.107;FBBV/698600513;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/18.3;FBSS/3;FBID/phone;FBLC/en_US;FBOP/5]'
+		];
+		for (const userAgent of apps) await bub.open(hostname, '/menu', { userAgent });
+
+		expect(await rows(link)).toContain(`/menu: ${apps.length}`);
+	});
+
+	test('count a page loaded in advance only once someone opens it', async () => {
+		const { hostname, id } = await addDomain();
+		const link = await addLink(id, { paths: ['/menu'] });
+
+		for (const purpose of ['prefetch', 'prefetch;prerender']) {
+			const guess = await bub.open(hostname, '/menu', { headers: { 'sec-purpose': purpose } });
+			expect(guess.status).toBe(503);
+			expect(guess.headers['cache-control']).toBe('no-store');
+		}
+		expect(await rows(link)).toContain('/menu: 0');
+
+		await bub.open(hostname, '/menu');
+		expect(await rows(link)).toContain('/menu: 1');
+	});
+
 	test('can be limited to a period', async () => {
 		const link = await addLink((await addDomain()).id, { paths: ['/menu', '/food'] });
 		backdate(link, 60, [

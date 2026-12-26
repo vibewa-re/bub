@@ -16,6 +16,9 @@ export const PASSWORD = 'correct-horse-battery';
 
 const ADDRESS_HEADER = 'x-test-address';
 
+const BROWSER =
+	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
+
 export type Reply = { status: number; location: string | null; body: string };
 
 /** A browser without JavaScript: it keeps cookies and submits forms. */
@@ -95,7 +98,7 @@ export type Instance = Awaited<ReturnType<typeof startInstance>>;
 /** Runs the production build with a database of its own. */
 export async function startInstance(overrides: Record<string, string> = {}) {
 	const directory = await mkdtemp(path.join(tmpdir(), 'bub-test-'));
-	const file = path.join(directory, 'bub.db');
+	const file = overrides.DATABASE_URL ?? path.join(directory, 'bub.db');
 	const port = await freePort();
 	const origin = `http://localhost:${port}`;
 
@@ -168,11 +171,26 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 		async open(
 			host: string,
 			target: string,
-			{ method = 'GET', referrer }: { method?: string; referrer?: string } = {}
+			{
+				method = 'GET',
+				referrer,
+				userAgent = BROWSER,
+				headers
+			}: {
+				method?: string;
+				referrer?: string;
+				userAgent?: string | null;
+				headers?: Record<string, string>;
+			} = {}
 		): Promise<{ status: number; headers: IncomingHttpHeaders; body: string }> {
 			const sent = request(`${origin}${target}`, {
 				method,
-				headers: { host, ...(referrer && { referer: referrer }) }
+				headers: {
+					host,
+					...(referrer && { referer: referrer }),
+					...(userAgent !== null && { 'user-agent': userAgent }),
+					...headers
+				}
 			}).end();
 			const [response] = (await once(sent, 'response')) as [IncomingMessage];
 			let body = '';

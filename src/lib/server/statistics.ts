@@ -7,7 +7,7 @@ const DAY = 86_400_000;
 const MAX_DAILY_BARS = 92;
 const MAX_REFERRERS = 10;
 
-/** Counts the clicks on a link, over the last `days` days (in UTC) or since it was created. */
+/** Counts people's clicks on a link, over the last `days` days (in UTC) or since it was created. */
 export function linkStatistics(link: { id: string; createdAt: Date }, days: number | null) {
 	const today = Math.floor(Date.now() / DAY);
 	const first = days
@@ -15,6 +15,7 @@ export function linkStatistics(link: { id: string; createdAt: Date }, days: numb
 		: Math.min(Math.floor(link.createdAt.getTime() / DAY), today - 6);
 	const inPeriod = and(
 		eq(click.linkId, link.id),
+		eq(click.bot, false),
 		days ? gte(click.createdAt, new Date(first * DAY)) : undefined
 	);
 
