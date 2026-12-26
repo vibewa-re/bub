@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Globe from '@lucide/svelte/icons/globe';
 	import Link from '@lucide/svelte/icons/link';
+	import Settings from '@lucide/svelte/icons/settings';
 	import Users from '@lucide/svelte/icons/users';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -41,6 +42,15 @@
 		>
 			<Users />Members
 		</a>
+		{#if data.org.canAdmin}
+			<a
+				class="nav-link"
+				href={resolve('/o/[org]/settings', { org })}
+				aria-current={current('settings')}
+			>
+				<Settings />Settings
+			</a>
+		{/if}
 	{/snippet}
 	{@render children()}
 </AppShell>

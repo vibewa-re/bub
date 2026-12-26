@@ -120,6 +120,11 @@ const views: Action[] = [
 			const domain = await addDomain();
 			return (person) => person.get(`/o/${slug}/domains/${domain}`);
 		}
+	},
+	{
+		name: 'open the settings of the organization',
+		allowed: admins,
+		prepare: () => Promise.resolve((person) => person.get(`/o/${slug}/settings`))
 	}
 ];
 
@@ -225,6 +230,33 @@ const changes: Action[] = [
 		prepare: async () => {
 			const member = await addMember();
 			return (person) => person.submit(`/o/${slug}/members?/remove`, { member });
+		}
+	},
+	{
+		name: 'rename the organization',
+		allowed: admins,
+		prepare: () => {
+			const name = unique('Market');
+			return Promise.resolve((person) => person.submit(`/o/${slug}/settings?/rename`, { name }));
+		}
+	},
+	{
+		name: 'delete the organization',
+		allowed: admins,
+		// Another one with the same members, because the other tests still need theirs.
+		prepare: async () => {
+			const doomed = await bub.createOrganization(owner, unique('Doomed'));
+			bub.db
+				.prepare(
+					`INSERT INTO member (id, organization_id, user_id, role, created_at)
+					SELECT member.id || ?, doomed.id, member.user_id, member.role, member.created_at
+					FROM member
+					JOIN organization ON organization.id = member.organization_id AND organization.slug = ?
+					JOIN organization doomed ON doomed.slug = ?
+					WHERE member.user_id <> ?`
+				)
+				.run(doomed, slug, doomed, bub.userId('Owner'));
+			return (person) => person.submit(`/o/${doomed}/settings?/delete`);
 		}
 	}
 ];
