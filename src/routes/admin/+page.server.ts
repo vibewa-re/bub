@@ -9,6 +9,7 @@ import { getEmailConfig, isEmailOn } from '#lib/server/email/config.ts';
 import { text } from '#lib/server/form.ts';
 import { parseHostname } from '#lib/server/hostname.ts';
 import { getSettings, saveSettings } from '#lib/server/settings.ts';
+import { siteIconSources } from '#lib/site-icons.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -18,6 +19,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		signupMode,
 		signupDomains,
 		showGravatars,
+		siteIcons,
 		clickRetentionDays
 	} = getSettings();
 	const email = await getEmailConfig();
@@ -27,6 +29,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			signupMode,
 			signupDomains,
 			showGravatars,
+			siteIcons,
 			clickRetentionDays
 		},
 		emailOn: isEmailOn(),
@@ -73,6 +76,13 @@ export const actions: Actions = {
 		} else {
 			return fail(400, { settingsMessage: 'Choose who can sign up.' });
 		}
+	},
+	icons: async ({ locals, request }) => {
+		requireInstanceAdmin(locals);
+		const chosen = text(await request.formData(), 'source');
+		const siteIcons = siteIconSources.find((source) => source === chosen);
+		if (!siteIcons) return fail(400, { iconsMessage: 'Choose where site icons come from.' });
+		saveSettings({ siteIcons });
 	},
 	clicks: async ({ locals, request }) => {
 		requireInstanceAdmin(locals);

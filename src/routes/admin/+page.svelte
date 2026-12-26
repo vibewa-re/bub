@@ -20,6 +20,13 @@
 	let allowCreation = $state(untrack(() => data.settings.allowOrganizationCreation));
 	let showGravatars = $state(untrack(() => data.settings.showGravatars));
 
+	let siteIcons = $state<string>(untrack(() => data.settings.siteIcons));
+	const iconOptions = [
+		{ value: 'duckduckgo', label: 'DuckDuckGo' },
+		{ value: 'google', label: 'Google' },
+		{ value: 'none', label: "Nowhere, don't show icons" }
+	];
+
 	const keepOptions = [
 		{ value: 'forever', label: 'Until their link is deleted' },
 		...retentionPeriods.map((days) => ({ value: String(days), label: `For ${days} days` }))
@@ -80,6 +87,26 @@
 			</small>
 		</Checkbox>
 		<p class="error" role="alert">{form?.settingsMessage ?? ''}</p>
+		<button class="button">Save</button>
+	</form>
+
+	<form
+		class="form mt-12 max-w-xl"
+		method="post"
+		action="?/icons"
+		{@attach saving('Site icons saved')}
+	>
+		<h2>Site icons</h2>
+		<div class="grid gap-1.5">
+			<label class="field">
+				Get icons from
+				<Select name="source" options={iconOptions} bind:value={siteIcons} />
+			</label>
+			<small class="text-faded">
+				People's browsers send the service the domains that links lead to
+			</small>
+		</div>
+		<p class="error" role="alert">{form?.iconsMessage ?? ''}</p>
 		<button class="button">Save</button>
 	</form>
 

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { siteIconUrl } from '../src/lib/site-icons.ts';
 import { startInstance, type Instance, type Visitor } from './support/instance.ts';
 
 let bub: Instance;
@@ -543,5 +544,37 @@ describe('click statistics', () => {
 		const link = await addLink((await addDomain()).id, { paths: ['/menu'] });
 		expect(await rows(link)).toEqual(['Path: Clicks', '/menu: 0']);
 		expect(await chartOf(link)).toMatchObject({ highest: 0, heights: Array(7).fill(0) });
+	});
+});
+
+describe('site icons', () => {
+	test('come from the service that an administrator chose', async () => {
+		const root = await bub.signUp('Icons');
+		bub.db.prepare('UPDATE user SET is_admin = 1 WHERE id = ?').run(bub.userId('Icons'));
+		await root.submit('/new', { name: 'Icons' });
+		const source = async () => /siteIcons:"(\w+)"/.exec((await root.get('/o/icons')).body)?.[1];
+		const choose = async (source: string) =>
+			(await root.submit('/admin?/icons', { source })).status;
+
+		expect(await source()).toBe('duckduckgo');
+		expect(await choose('google')).toBe(200);
+		expect(await source()).toBe('google');
+		expect(await choose('elsewhere')).toBe(400);
+		expect(await source()).toBe('google');
+		expect(await choose('none')).toBe(200);
+		expect(await source()).toBe('none');
+	});
+
+	test('are only looked up for sites on the internet, by their domain alone', () => {
+		const secret = 'https://user:pass@www.example.com:8443/private?key=1';
+		expect(siteIconUrl(secret, 'duckduckgo')).toBe(
+			'https://icons.duckduckgo.com/ip3/www.example.com.ico'
+		);
+		expect(siteIconUrl(secret, 'google')).toBe(
+			'https://www.google.com/s2/favicons?sz=64&domain=www.example.com'
+		);
+		expect(siteIconUrl(secret, 'none')).toBeUndefined();
+		for (const host of ['localhost', 'nas', 'nas.local', 'wiki.internal', '10.0.0.1', '[::1]'])
+			expect(siteIconUrl(`http://${host}/`, 'duckduckgo')).toBeUndefined();
 	});
 });

@@ -64,6 +64,13 @@
       "when": 1798310236780,
       "tag": "0008_gravatars",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798323806511,
+      "tag": "0009_site_icons",
+      "breakpoints": true
     }
   ]
 }

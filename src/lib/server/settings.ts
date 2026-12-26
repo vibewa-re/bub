@@ -8,6 +8,7 @@ const defaults: Settings = {
 	signupMode: 'open',
 	signupDomains: [],
 	showGravatars: false,
+	siteIcons: 'duckduckgo',
 	clickRetentionDays: null,
 	email: null,
 	emailPending: null

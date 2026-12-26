@@ -177,6 +177,10 @@ With email on, everyone has to confirm their address before they can log in, inc
 
 The user menu shows people's initial. An administrator can turn on profile pictures from [Gravatar](https://gravatar.com) under Instance settings. Each person's browser then asks gravatar.com for their picture with a hash of their email address, so Gravatar can tell who uses bub and when. People without a Gravatar keep their initial.
 
+## Site icons
+
+The links list shows the icon of the site each link leads to, except on phones. People's browsers get the icons from [DuckDuckGo](https://duckduckgo.com/duckduckgo-help-pages/privacy/favicons), so it sees those sites' domains and the IP address of whoever looks at the list, but not the full destinations or the address of your bub. Names ending in `.local`, `.internal`, `.lan` and the like are never sent. An administrator can switch to Google or turn icons off under Instance settings.
+
 ## Development
 
 Requires Node.js 22.18 or newer.
