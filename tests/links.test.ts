@@ -349,15 +349,13 @@ describe('click statistics', () => {
 		age: number,
 		clicks: { daysAgo: number; path?: string; referrer?: string | null }[]
 	) {
-		const id = link.split('/').pop();
+		const id = link.split('/').pop()!;
 		const now = Date.now();
 		bub.db.prepare('UPDATE link SET created_at = ? WHERE id = ?').run(now - age * DAY, id);
-		const insert = bub.db.prepare(
-			'INSERT INTO click (link_id, path, referrer, created_at) VALUES (?, ?, ?, ?)'
+		bub.addClicks(
+			id,
+			clicks.map(({ daysAgo, ...click }) => ({ at: now - daysAgo * DAY, ...click }))
 		);
-		for (const { daysAgo, path = 'menu', referrer = null } of clicks) {
-			insert.run(id, path, referrer, now - daysAgo * DAY);
-		}
 	}
 
 	test('count visits per path and site, but not previews by HEAD', async () => {

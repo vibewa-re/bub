@@ -43,24 +43,17 @@ afterAll(async () => {
 
 beforeEach(async () => {
 	expect((await keep('forever')).status).toBe(200);
-	bub.db.exec('DELETE FROM click');
+	bub.db.exec('DELETE FROM click; DELETE FROM click_count');
 });
 
 const keep = (value: string) => admin.submit('/admin?/clicks', { keep: value });
 
-function addClicks(clicks: { at: number; path: string; referrer?: string; bot?: boolean }[]) {
-	const insert = bub.db.prepare(
-		'INSERT INTO click (link_id, path, referrer, bot, created_at) VALUES (?, ?, ?, ?, ?)'
-	);
-	bub.db.transaction(() => {
-		for (const { at, path, referrer = null, bot = false } of clicks) {
-			insert.run(link, path, referrer, Number(bot), at);
-		}
-	})();
-}
+const addClicks = (clicks: Parameters<Instance['addClicks']>[1]) => bub.addClicks(link, clicks);
 
 const stored = () =>
 	bub.db.prepare<[], string>('SELECT path FROM click ORDER BY path').pluck().all();
+const counted = () =>
+	bub.db.prepare<[], string>('SELECT path FROM click_count ORDER BY path').pluck().all();
 
 test('without a limit, clicks stay', async () => {
 	addClicks([{ at: today - 900 * DAY, path: 'ancient' }]);
@@ -75,11 +68,11 @@ test('without a limit, clicks stay', async () => {
 });
 
 test('a limit deletes older clicks, with everything known about them', async () => {
-	const secret = 'https://private.example/only-in-this-click';
+	const secret = 'only-in-this-click.example';
 	addClicks([
 		{ at: today - 29 * DAY, path: 'first-day-kept' },
 		{ at: today - 29 * DAY - 1, path: 'just-too-old' },
-		{ at: today - 400 * DAY, path: 'old', referrer: secret },
+		{ at: today - 400 * DAY, path: 'old', referrer: `https://${secret}/` },
 		{ at: today - 400 * DAY, path: 'old-bot', bot: true },
 		{ at: Date.now(), path: 'today' }
 	]);
@@ -92,7 +85,8 @@ test('a limit deletes older clicks, with everything known about them', async () 
 	const saved = await keep('30');
 	expect(saved.status).toBe(200);
 	expect(saved.body).toContain('For 30 days');
-	await expect.poll(stored).toEqual(['first-day-kept', 'today']);
+	await expect.poll(counted).toEqual(['first-day-kept', 'today']);
+	expect(stored()).toEqual(['first-day-kept', 'today']);
 	expect(await onDisk()).toBe(false);
 
 	// The statistics cover exactly what is left, instead of showing empty months before it.

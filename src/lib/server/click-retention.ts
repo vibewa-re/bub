@@ -1,7 +1,7 @@
 import { setImmediate } from 'node:timers/promises';
 import { and, eq, inArray, lt } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { click, link } from '#lib/server/db/schema.ts';
+import { click, clickCount, link } from '#lib/server/db/schema.ts';
 import { getSettings } from '#lib/server/settings.ts';
 
 export const DAY = 86_400_000;
@@ -34,29 +34,26 @@ export function scheduleClickDeletion() {
 	setInterval(() => void deleteOldClicks(), HOUR).unref();
 }
 
-/** Goes link by link, which the statistics index makes fast, and lets requests in between. */
+/** Goes link by link, which the index makes fast, and lets requests in between. */
 async function deletePass() {
 	if (firstKeptDay() === null) return;
 	for (const { id } of db.select({ id: link.id }).from(link).all()) {
-		let deleted: number;
-		do {
+		await setImmediate();
+		// Read again for each link, because an administrator can lift the limit meanwhile. A link that
+		// was started gets finished, so that its counts match its clicks.
+		const first = firstKeptDay();
+		if (first === null) return;
+
+		const old = db
+			.select({ id: click.id })
+			.from(click)
+			.where(and(eq(click.linkId, id), lt(click.createdAt, new Date(first * DAY))))
+			.limit(BATCH);
+		while (db.delete(click).where(inArray(click.id, old)).run().changes === BATCH) {
 			await setImmediate();
-			// Read again each time, because an administrator can lift the limit meanwhile.
-			const first = firstKeptDay();
-			if (first === null) return;
-			const old = db
-				.select({ id: click.id })
-				.from(click)
-				.where(
-					and(
-						eq(click.linkId, id),
-						// Both, because the index has this column before the time.
-						inArray(click.bot, [false, true]),
-						lt(click.createdAt, new Date(first * DAY))
-					)
-				)
-				.limit(BATCH);
-			deleted = db.delete(click).where(inArray(click.id, old)).run().changes;
-		} while (deleted === BATCH);
+		}
+		db.delete(clickCount)
+			.where(and(eq(clickCount.linkId, id), lt(clickCount.day, first)))
+			.run();
 	}
 }

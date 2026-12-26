@@ -1,7 +1,7 @@
-import { and, count, eq, gte, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
 import { DAY, firstKeptDay } from '#lib/server/click-retention.ts';
 import { db } from '#lib/server/db/index.ts';
-import { click } from '#lib/server/db/schema.ts';
+import { clickCount } from '#lib/server/db/schema.ts';
 
 /** Longer ranges are shown per month, to keep the bars wide enough to read. */
 const MAX_DAILY_BARS = 92;
@@ -18,9 +18,8 @@ export function linkStatistics(link: { id: string; createdAt: Date }, days: numb
 		? today - days + 1
 		: Math.max(Math.min(Math.floor(link.createdAt.getTime() / DAY), today - 6), firstKept ?? 0);
 	const inPeriod = and(
-		eq(click.linkId, link.id),
-		eq(click.bot, false),
-		days || firstKept !== null ? gte(click.createdAt, new Date(first * DAY)) : undefined
+		eq(clickCount.linkId, link.id),
+		days || firstKept !== null ? gte(clickCount.day, first) : undefined
 	);
 
 	const unit = today - first < MAX_DAILY_BARS ? 'day' : 'month';
@@ -34,15 +33,14 @@ export function linkStatistics(link: { id: string; createdAt: Date }, days: numb
 		}
 	}
 
+	const clicks = sql<number>`sum(${clickCount.clicks})`;
 	const paths = new Map<string, number>();
 	let total = 0;
-	// The divisor is written out because bound numbers are floats, which would keep the fraction.
-	const day = sql<number>`${click.createdAt} / 86400000`;
 	for (const row of db
-		.select({ day, path: click.path, clicks: count() })
-		.from(click)
+		.select({ day: clickCount.day, path: clickCount.path, clicks })
+		.from(clickCount)
 		.where(inPeriod)
-		.groupBy(day, click.path)
+		.groupBy(clickCount.day, clickCount.path)
 		.all()) {
 		const bar = unit === 'day' ? row.day * DAY : startOfMonth(row.day);
 		add(bars, bar, row.clicks);
@@ -50,18 +48,13 @@ export function linkStatistics(link: { id: string; createdAt: Date }, days: numb
 		total += row.clicks;
 	}
 
-	const sites = new Map<string, number>();
-	for (const row of db
-		.select({ referrer: click.referrer, clicks: count() })
-		.from(click)
+	const referrers = db
+		.select({ site: clickCount.site, clicks })
+		.from(clickCount)
 		.where(inPeriod)
-		.groupBy(click.referrer)
-		.all()) {
-		add(sites, siteOf(row.referrer), row.clicks);
-	}
-	const referrers = [...sites]
-		.map(([site, clicks]) => ({ site, clicks }))
-		.sort((a, b) => b.clicks - a.clicks || a.site.localeCompare(b.site));
+		.groupBy(clickCount.site)
+		.orderBy(desc(clicks), asc(clickCount.site))
+		.all();
 
 	return {
 		total,
@@ -85,9 +78,4 @@ function startOfMonth(day: number): number {
 function nextMonth(month: number): number {
 	const date = new Date(month);
 	return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1);
-}
-
-/** The site a click came from, or '' when the browser didn't say. */
-function siteOf(referrer: string | null): string {
-	return (referrer && URL.parse(referrer)?.hostname.replace(/^www\./, '')) || '';
 }
