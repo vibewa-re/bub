@@ -2,5 +2,6 @@ import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = ({ locals }) => ({
 	signedIn: Boolean(locals.user),
-	isAdmin: locals.user?.isAdmin ?? false
+	isAdmin: locals.user?.isAdmin ?? false,
+	account: locals.user && { name: locals.user.name, email: locals.user.email }
 });
