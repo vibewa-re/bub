@@ -1,12 +1,31 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
 
-	let { icon: Icon, count, label }: { icon: Component; count: number; label: string } = $props();
+	let {
+		icon: Icon,
+		count,
+		label,
+		href
+	}: {
+		icon: Component;
+		count: number;
+		label: string;
+		/** Where to read more about it. */
+		href?: string;
+	} = $props();
+
+	const compact = new Intl.NumberFormat('en', { notation: 'compact' });
 </script>
 
 <!-- The icon stands for the word, which is still there for screen readers and on hover. -->
-<span class={['badge', count === 0 && 'text-faded']} title="{count} {label}">
+<!-- eslint-disable svelte/no-navigation-without-resolve -- `href` comes resolved -->
+<svelte:element
+	this={href ? 'a' : 'span'}
+	{href}
+	class={['badge', count === 0 && 'text-faded']}
+	title="{count} {label}"
+>
 	<Icon />
-	{count}
+	{compact.format(count)}
 	<span class="sr-only">{label}</span>
-</span>
+</svelte:element>

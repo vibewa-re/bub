@@ -4,11 +4,10 @@
 	import { page } from '$app/state';
 	import AppShell from '#lib/components/AppShell.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import { saving } from '#lib/saving.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
-
-	let nameSaved = $state(false);
 
 	// Set by the link that confirms a new address, until a form on this page is sent.
 	let confirmation = $derived(form ? null : page.url.searchParams.get('email'));
@@ -27,27 +26,13 @@
 <AppShell>
 	<div class="title"><h1>Account</h1></div>
 
-	<form
-		class="form max-w-xl"
-		method="post"
-		action="?/name"
-		{@attach enhance(() => {
-			nameSaved = false;
-			return async ({ result, update }) => {
-				await update({ reset: false });
-				nameSaved = result.type === 'success';
-			};
-		})}
-	>
+	<form class="form max-w-xl" method="post" action="?/name" {@attach saving('Name saved')}>
 		<label class="field">
 			Name
 			<input name="name" value={data.name} autocomplete="name" required />
 		</label>
 		<p class="error" role="alert">{form?.nameMessage ?? ''}</p>
-		<div class="flex items-center gap-4">
-			<button class="button">Save</button>
-			<span role="status">{nameSaved ? 'Saved' : ''}</span>
-		</div>
+		<button class="button">Save</button>
 	</form>
 
 	<form class="form mt-12 max-w-xl" method="post" action="?/email" {@attach enhance()}>

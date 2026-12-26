@@ -253,6 +253,39 @@ describe('the links page', () => {
 		expect(third.paths.at(-1)).toMatch(/^link-[01]$/);
 	});
 
+	test('narrows the links down to a domain, also while searching and paging', async () => {
+		const slug = await bub.createOrganization(owner, `Filtered${++counter}`);
+		const hosts = [`left${counter}.localhost`, `right${counter}.localhost`];
+		for (const hostname of hosts) {
+			const reply = await owner.submit(`/o/${slug}/domains`, { hostname });
+			const domain = reply.location!.split('/').pop()!;
+			bub.db.transaction(() => {
+				for (let index = 0; index < 30; index++) {
+					const id = `${hostname}-${index}`;
+					bub.db
+						.prepare('INSERT INTO link (id, domain_id, destination) VALUES (?, ?, ?)')
+						.run(id, domain, 'https://example.com/');
+					bub.db.prepare('INSERT INTO link_path VALUES (?, ?, ?, 0)').run(domain, `n${index}`, id);
+				}
+			})();
+		}
+		const list = async (query: string) => {
+			const { body } = await owner.get(`/o/${slug}?${query}`);
+			return {
+				body,
+				names: [...body.matchAll(/aria-label="Copy ([^"]*)"/g)].map(([, name]) => name)
+			};
+		};
+
+		const first = await list(`domain=${hosts[0]}`);
+		expect(first.names).toHaveLength(25);
+		expect(first.names.every((name) => name.startsWith(`${hosts[0]}/`))).toBe(true);
+		expect(first.body).toContain(`domain=${hosts[0]}&amp;page=2`);
+		expect((await list(`domain=${hosts[0]}&page=2`)).names).toHaveLength(5);
+		expect((await list(`domain=${hosts[1]}&q=n29`)).names).toEqual([`${hosts[1]}/n29`]);
+		expect((await list('domain=go1.localhost')).names).toEqual([]);
+	});
+
 	test('keeps the search while paging', async () => {
 		const { list } = await organizationWith(
 			Array.from({ length: 60 }, (_, index) => ({

@@ -6,6 +6,9 @@
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
+	import { saving } from '#lib/saving.ts';
+	import { toast } from '#lib/toasts.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -44,7 +47,10 @@
 				action="?/invite"
 				{@attach enhance(() => async ({ result, update }) => {
 					await update();
-					if (result.type === 'success') inviting = false;
+					if (result.type !== 'success') return;
+					inviting = false;
+					const { notice } = (result.data ?? {}) as { notice?: string };
+					toast(notice ?? 'Invitation created.');
 				})}
 			>
 				<label class="field">
@@ -65,7 +71,6 @@
 </div>
 
 <p class="error not-empty:mb-6" role="alert">{inviting ? '' : (message ?? '')}</p>
-<p class="not-empty:mb-6" role="status">{form?.notice ?? ''}</p>
 
 <ul class="rows">
 	{#each data.members as member (member.id)}
@@ -80,9 +85,7 @@
 						method="post"
 						action="?/role"
 						bind:this={roleForms[member.id]}
-						{@attach enhance(() => {
-							return ({ update }) => update({ reset: false });
-						})}
+						{@attach saving('Role changed')}
 					>
 						<input type="hidden" name="member" value={member.id} />
 						<Select
@@ -97,6 +100,7 @@
 						title="Remove member"
 						confirm="Remove"
 						action="?/remove"
+						done="Member removed"
 						fields={{ member: member.id }}
 					>
 						{#snippet trigger(props)}
@@ -113,6 +117,7 @@
 		</li>
 	{/each}
 </ul>
+<Pagination {...data.paging} noun="member" />
 
 {#if data.invitations.length > 0}
 	<section class="mt-12 grid gap-4">
@@ -125,7 +130,7 @@
 						<strong class="font-semibold">{invitation.email}</strong>
 						<span class="text-faded">{invitation.role}</span>
 					</div>
-					<form method="post" action="?/cancel" {@attach enhance()}>
+					<form method="post" action="?/cancel" {@attach saving('Invitation cancelled')}>
 						<input type="hidden" name="invitation" value={invitation.id} />
 						<button class="text-button" aria-label="Cancel invitation for {invitation.email}">
 							Cancel

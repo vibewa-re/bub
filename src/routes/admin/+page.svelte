@@ -10,6 +10,7 @@
 	import Select from '#lib/components/Select.svelte';
 	import { providerNames } from '#lib/email-providers.ts';
 	import { retentionPeriods } from '#lib/retention-periods.ts';
+	import { saving } from '#lib/saving.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -18,7 +19,6 @@
 	let signupDomains = $state(untrack(() => data.settings.signupDomains.join(', ')));
 	let allowCreation = $state(untrack(() => data.settings.allowOrganizationCreation));
 	let showGravatars = $state(untrack(() => data.settings.showGravatars));
-	let saved = $state(false);
 
 	const keepOptions = [
 		{ value: 'forever', label: 'Until their link is deleted' },
@@ -38,18 +38,7 @@
 <AppShell>
 	<div class="title"><h1>Instance settings</h1></div>
 
-	<form
-		class="form max-w-xl"
-		method="post"
-		action="?/save"
-		{@attach enhance(() => {
-			saved = false;
-			return async ({ result, update }) => {
-				await update({ reset: false });
-				saved = result.type === 'success';
-			};
-		})}
-	>
+	<form class="form max-w-xl" method="post" action="?/save" {@attach saving('Settings saved')}>
 		<RadioGroup
 			legend="Who can sign up"
 			name="signupMode"
@@ -91,10 +80,7 @@
 			</small>
 		</Checkbox>
 		<p class="error" role="alert">{form?.settingsMessage ?? ''}</p>
-		<div class="flex items-center gap-4">
-			<button class="button">Save</button>
-			<span role="status">{saved ? 'Saved' : ''}</span>
-		</div>
+		<button class="button">Save</button>
 	</form>
 
 	<section class="form mt-12 max-w-xl">
@@ -104,23 +90,25 @@
 			<Select name="keep" options={keepOptions} bind:value={keep} />
 		</label>
 		<p class="error" role="alert">{form?.clicksMessage ?? ''}</p>
-		<div class="flex items-center gap-4">
-			{#if deletesClicks}
-				<ConfirmDialog title="Delete older clicks" action="?/clicks" fields={{ keep }}>
-					{#snippet trigger(props)}
-						<button {...props} class="button">Save</button>
-					{/snippet}
-					This deletes the clicks from more than {keep} days ago on every link of this instance, now and
-					from then on. Click totals drop accordingly. This can't be undone.
-				</ConfirmDialog>
-			{:else}
-				<form method="post" action="?/clicks" {@attach enhance()}>
-					<input type="hidden" name="keep" value={keep} />
-					<button class="button">Save</button>
-				</form>
-			{/if}
-			<span role="status">{form?.clicksSaved && keep === kept ? 'Saved' : ''}</span>
-		</div>
+		{#if deletesClicks}
+			<ConfirmDialog
+				title="Delete older clicks"
+				action="?/clicks"
+				fields={{ keep }}
+				done="Click history saved"
+			>
+				{#snippet trigger(props)}
+					<button {...props} class="button">Save</button>
+				{/snippet}
+				This deletes the clicks from more than {keep} days ago on every link of this instance, now and
+				from then on. Click totals drop accordingly. This can't be undone.
+			</ConfirmDialog>
+		{:else}
+			<form method="post" action="?/clicks" {@attach saving('Click history saved')}>
+				<input type="hidden" name="keep" value={keep} />
+				<button class="button">Save</button>
+			</form>
+		{/if}
 	</section>
 
 	<section class="mt-12 grid gap-5">

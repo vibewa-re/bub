@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import Badge from '#lib/components/Badge.svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -63,6 +64,7 @@
 			</li>
 		{/each}
 	</ul>
+	<Pagination {...data.paging} noun="domain" />
 {:else}
 	<p>No domains yet.</p>
 {/if}

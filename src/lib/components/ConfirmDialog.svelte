@@ -2,6 +2,8 @@
 	import type { Snippet } from 'svelte';
 	import { AlertDialog } from 'bits-ui';
 	import { enhance } from '$app/forms';
+	import { refreshAll } from '$app/navigation';
+	import { toast } from '#lib/toasts.svelte.ts';
 
 	let {
 		title,
@@ -10,6 +12,9 @@
 		fields = {},
 		inputs,
 		error = '',
+		done,
+		stay = false,
+		open = $bindable(false),
 		trigger,
 		children
 	}: {
@@ -23,26 +28,34 @@
 		inputs?: Snippet;
 		/** Why the action failed. With this, the dialog stays open to try again. */
 		error?: string;
-		trigger: Snippet<[Record<string, unknown>]>;
+		/** What a toast says once the action is through. */
+		done?: string;
+		/** Reloads this page where the action would lead to another one. */
+		stay?: boolean;
+		open?: boolean;
+		trigger?: Snippet<[Record<string, unknown>]>;
 		children: Snippet;
 	} = $props();
 
-	let open = $state(false);
 	let failed = $state(false);
 	let cancel = $state<HTMLElement | null>(null);
 	let form = $state<HTMLFormElement>();
 
 	const close = enhance(() => async ({ result, update }) => {
-		await update();
+		if (stay && result.type === 'redirect') await refreshAll();
+		else await update();
 		failed = result.type === 'failure' && error !== '';
 		open = failed;
+		if (done && (result.type === 'success' || result.type === 'redirect')) toast(done);
 	});
 </script>
 
 <AlertDialog.Root bind:open onOpenChange={() => (failed = false)}>
-	<AlertDialog.Trigger>
-		{#snippet child({ props })}{@render trigger(props)}{/snippet}
-	</AlertDialog.Trigger>
+	{#if trigger}
+		<AlertDialog.Trigger>
+			{#snippet child({ props })}{@render trigger(props)}{/snippet}
+		</AlertDialog.Trigger>
+	{/if}
 	<AlertDialog.Portal>
 		<AlertDialog.Overlay class="overlay" />
 		<AlertDialog.Content

@@ -84,7 +84,6 @@ export const actions: Actions = {
 		saveSettings({ clickRetentionDays });
 		// Can take a while the first time, so the page doesn't wait for it.
 		void deleteOldClicks();
-		return { clicksSaved: true };
 	},
 	add: async ({ locals, request }) => {
 		requireInstanceAdmin(locals);

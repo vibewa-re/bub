@@ -88,3 +88,41 @@ test('the domain of a deleted organization can be used by another', async () => 
 		`https://example.com/${second}`
 	);
 });
+
+test('domains and members are split into pages', async () => {
+	const slug = await bub.createOrganization(owner, 'Crowded');
+	const id = bub.db
+		.prepare('SELECT id FROM organization WHERE slug = ?')
+		.pluck()
+		.get(slug) as string;
+	const addDomain = bub.db.prepare(
+		'INSERT INTO domain (id, organization_id, hostname) VALUES (?, ?, ?)'
+	);
+	const addUser = bub.db.prepare('INSERT INTO user (id, name, email) VALUES (?, ?, ?)');
+	const addMember = bub.db.prepare(
+		"INSERT INTO member (id, organization_id, user_id, role, created_at) VALUES (?, ?, ?, 'viewer', 0)"
+	);
+	bub.db.transaction(() => {
+		for (let index = 10; index < 40; index++) {
+			const crowd = `crowd${index}`;
+			addDomain.run(crowd, id, `${crowd}.example`);
+			addUser.run(crowd, 'Same name', `${crowd}@example.com`);
+			addMember.run(crowd, id, crowd);
+		}
+	})();
+
+	const found = async (target: string, pattern: RegExp) => {
+		const { body } = await owner.get(`/o/${slug}/${target}`);
+		return [...new Set(body.match(pattern))];
+	};
+	for (const [target, pattern] of [
+		['domains', /crowd\d+\.example\b/g],
+		['members', /crowd\d+@example\.com/g]
+	] as const) {
+		const first = await found(target, pattern);
+		const second = await found(`${target}?page=2`, pattern);
+		expect(first.length, target).toBeLessThanOrEqual(25);
+		expect([...first, ...second], target).toHaveLength(30);
+		expect(new Set([...first, ...second]).size, target).toBe(30);
+	}
+});

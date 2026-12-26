@@ -204,6 +204,19 @@
 		}
 	}
 
+	/* A step to another page of a list. */
+	.page-link {
+		@apply inline-flex items-center gap-1 rounded-lg border border-line bg-black px-3 py-2 font-medium text-ink no-underline;
+
+		svg {
+			@apply size-4;
+		}
+	}
+
+	a.page-link {
+		@apply hover:border-field-line hover:bg-muted;
+	}
+
 	/* A short fact next to a row's name. */
 	.badge {
 		@apply inline-flex flex-none items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-sm font-medium tabular-nums;
@@ -211,6 +224,10 @@
 		svg {
 			@apply size-4;
 		}
+	}
+
+	a.badge {
+		@apply no-underline hover:bg-white/20;
 	}
 
 	.form {

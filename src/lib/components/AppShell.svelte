@@ -11,6 +11,7 @@
 	import { onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import Toaster from '#lib/components/Toaster.svelte';
 
 	let { top, nav, children }: { top?: Snippet; nav?: Snippet; children: Snippet } = $props();
 
@@ -167,6 +168,7 @@
 				{@render children()}
 			</main>
 		</div>
+		<Toaster />
 	</div>
 </BitsConfig>
 
