@@ -4,6 +4,7 @@
 	import ClickChart from '#lib/components/ClickChart.svelte';
 	import CopyButton from '#lib/components/CopyButton.svelte';
 	import LinkForm from '#lib/components/LinkForm.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { shortUrl } from '#lib/short-url.ts';
 	import type { PageProps } from './$types';
 
@@ -26,7 +27,7 @@
 	<title>{name} · bub</title>
 </svelte:head>
 
-<div class="heading">
+<div class="mb-8 flex items-baseline gap-4">
 	<h1>{name}</h1>
 	<CopyButton
 		value={shortUrl(page.url.origin, data.link.hostname, data.link.paths[0])}
@@ -37,14 +38,15 @@
 {#if data.org.canEdit}
 	<LinkForm action="?/save" submit="Save" message={form?.message} {initial} />
 {:else}
-	<p class="destination">{data.link.destination}</p>
+	<p class="wrap-anywhere">{data.link.destination}</p>
 {/if}
 
-<section class="narrow">
+<section class="my-12 grid max-w-xl gap-5">
 	<h2>{total} {total === 1 ? 'click' : 'clicks'}</h2>
-	<nav aria-label="Period">
+	<nav class="flex flex-wrap gap-x-5 gap-y-1" aria-label="Period">
 		{#each periods as { days, label } (label)}
 			<a
+				class="font-medium decoration-2 not-hover:not-current:no-underline"
 				href="{resolve('/o/[org]/links/[link]', params)}{days ? `?days=${days}` : ''}"
 				aria-current={data.days === days ? 'true' : undefined}
 				data-sveltekit-noscroll
@@ -56,13 +58,16 @@
 
 	<ClickChart unit={data.statistics.unit} bars={data.statistics.bars} />
 
-	<table>
+	<table class="table">
 		<thead>
-			<tr><th scope="col">Path</th><th scope="col">Clicks</th></tr>
+			<tr>
+				<th scope="col">Path</th>
+				<th scope="col">Clicks</th>
+			</tr>
 		</thead>
 		<tbody>
 			{#each data.statistics.paths as row (row.path)}
-				<tr class={{ faded: row.removed }}>
+				<tr class={{ 'text-faded': row.removed }}>
 					<td>/{row.path}{row.removed ? ' (removed)' : ''}</td>
 					<td>{row.clicks}</td>
 				</tr>
@@ -71,19 +76,25 @@
 	</table>
 
 	{#if total > 0}
-		<table>
+		<table class="table">
 			<thead>
-				<tr><th scope="col">Came from</th><th scope="col">Clicks</th></tr>
+				<tr>
+					<th scope="col">Came from</th>
+					<th scope="col">Clicks</th>
+				</tr>
 			</thead>
 			<tbody>
 				{#each data.statistics.referrers as row (row.site)}
-					<tr class={{ faded: !row.site }}>
+					<tr class={{ 'text-faded': !row.site }}>
 						<td>{row.site || 'Direct or unknown'}</td>
 						<td>{row.clicks}</td>
 					</tr>
 				{/each}
 				{#if data.statistics.otherReferrers > 0}
-					<tr class="faded"><td>Other sites</td><td>{data.statistics.otherReferrers}</td></tr>
+					<tr class="text-faded">
+						<td>Other sites</td>
+						<td>{data.statistics.otherReferrers}</td>
+					</tr>
 				{/if}
 			</tbody>
 		</table>
@@ -91,78 +102,10 @@
 </section>
 
 {#if data.org.canEdit}
-	<form
-		method="post"
-		action="?/delete"
-		onsubmit={(event) => {
-			if (!confirm(`Delete ${name} and its click history?`)) event.preventDefault();
-		}}
-	>
-		<button class="text-button error">Delete link</button>
-	</form>
+	<ConfirmDialog title="Delete link" action="?/delete">
+		{#snippet trigger(props)}
+			<button {...props} class="text-button error">Delete link</button>
+		{/snippet}
+		This deletes <strong>{name}</strong> and its click history.
+	</ConfirmDialog>
 {/if}
-
-<style>
-	.heading {
-		display: flex;
-		gap: 1rem;
-		align-items: baseline;
-		margin-bottom: 1.75rem;
-	}
-
-	section {
-		display: grid;
-		gap: 1.25rem;
-		margin: 3rem 0;
-	}
-
-	nav {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem 1.25rem;
-	}
-
-	nav a {
-		font-weight: 500;
-		text-decoration: none;
-	}
-
-	nav a:is(:hover, [aria-current]) {
-		text-decoration: underline;
-		text-decoration-thickness: 0.16em;
-	}
-
-	table {
-		width: 100%;
-		border-collapse: collapse;
-	}
-
-	th,
-	td {
-		padding: 0.55rem 0;
-		border-bottom: 1px solid var(--line);
-		text-align: left;
-		overflow-wrap: anywhere;
-	}
-
-	th {
-		font-weight: 500;
-		color: var(--faded);
-	}
-
-	th:last-child,
-	td:last-child {
-		padding-left: 1rem;
-		text-align: right;
-		overflow-wrap: normal;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.faded {
-		color: var(--faded);
-	}
-
-	.destination {
-		overflow-wrap: anywhere;
-	}
-</style>

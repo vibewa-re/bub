@@ -1,7 +1,11 @@
 <script lang="ts">
+	import Globe from '@lucide/svelte/icons/globe';
+	import Link from '@lucide/svelte/icons/link';
+	import Users from '@lucide/svelte/icons/users';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import AppShell from '#lib/components/AppShell.svelte';
+	import OrganizationMenu from '#lib/components/OrganizationMenu.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -11,11 +15,32 @@
 	const current = (name: string) => (section === name ? 'page' : undefined);
 </script>
 
-<AppShell organization={data.org.name}>
+<AppShell>
+	{#snippet top()}
+		<OrganizationMenu
+			current={data.org}
+			organizations={data.organizations}
+			canCreate={data.canCreate}
+		/>
+	{/snippet}
 	{#snippet nav()}
-		<a href={resolve('/o/[org]', { org })} aria-current={current('links')}>Links</a>
-		<a href={resolve('/o/[org]/domains', { org })} aria-current={current('domains')}>Domains</a>
-		<a href={resolve('/o/[org]/members', { org })} aria-current={current('members')}>Members</a>
+		<a class="nav-link" href={resolve('/o/[org]', { org })} aria-current={current('links')}>
+			<Link />Links
+		</a>
+		<a
+			class="nav-link"
+			href={resolve('/o/[org]/domains', { org })}
+			aria-current={current('domains')}
+		>
+			<Globe />Domains
+		</a>
+		<a
+			class="nav-link"
+			href={resolve('/o/[org]/members', { org })}
+			aria-current={current('members')}
+		>
+			<Users />Members
+		</a>
 	{/snippet}
 	{@render children()}
 </AppShell>

@@ -1,6 +1,10 @@
 <script lang="ts">
+	import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
+	import Plus from '@lucide/svelte/icons/plus';
+	import Split from '@lucide/svelte/icons/split';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import Badge from '#lib/components/Badge.svelte';
 	import CopyButton from '#lib/components/CopyButton.svelte';
 	import { shortUrl } from '#lib/short-url.ts';
 	import type { PageProps } from './$types';
@@ -16,28 +20,46 @@
 <div class="title">
 	<h1>Links</h1>
 	{#if data.hasDomain && data.org.canEdit}
-		<a class="button" href={resolve('/o/[org]/links/new', { org })}>New link</a>
+		<a class="button" href={resolve('/o/[org]/links/new', { org })}><Plus />New link</a>
 	{/if}
 </div>
 
 {#if data.links.length > 0}
-	<ul>
+	<ul class="border-t border-line">
 		{#each data.links as link (link.id)}
-			<li>
-				<div class="short">
-					<a href={resolve('/o/[org]/links/[link]', { org, link: link.id })}>
-						{link.hostname}/{link.path}
-					</a>
-					<CopyButton
-						value={shortUrl(page.url.origin, link.hostname, link.path)}
-						label="{link.hostname}/{link.path}"
+			<li
+				class="flex items-center justify-between gap-4 border-b border-line py-2.5 leading-snug sm:gap-6"
+			>
+				<div class="min-w-0">
+					<div class="flex items-center gap-1.5">
+						<a
+							class="name text-sm leading-snug sm:text-base"
+							href={resolve('/o/[org]/links/[link]', { org, link: link.id })}
+						>
+							{link.hostname}/<wbr />{link.path}
+						</a>
+						<CopyButton
+							icon
+							value={shortUrl(page.url.origin, link.hostname, link.path)}
+							label="{link.hostname}/{link.path}"
+						/>
+					</div>
+					<p class="truncate text-sm leading-snug text-faded">{link.destination}</p>
+				</div>
+				<div class="flex flex-none gap-1.5">
+					{#if link.paths > 1}
+						<Badge
+							icon={Split}
+							count={link.paths - 1}
+							label={link.paths === 2 ? 'alias' : 'aliases'}
+						/>
+					{/if}
+					<Badge
+						icon={MousePointerClick}
+						count={link.clicks}
+						label={link.clicks === 1 ? 'click' : 'clicks'}
 					/>
 				</div>
-				<span class="destination">{link.destination}</span>
-				<span class="numbers">
-					{link.clicks}
-					{link.clicks === 1 ? 'click' : 'clicks'}{#if link.paths > 1}, {link.paths} paths{/if}
-				</span>
 			</li>
 		{/each}
 	</ul>
@@ -50,58 +72,3 @@
 {:else}
 	<p>An admin needs to set up a domain before links can be created.</p>
 {/if}
-
-<style>
-	ul {
-		padding: 0;
-		border-top: 1px solid var(--line);
-		list-style: none;
-	}
-
-	li {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		gap: 0.1rem 1.5rem;
-		padding: 0.9rem 0;
-		border-bottom: 1px solid var(--line);
-	}
-
-	.short {
-		display: flex;
-		gap: 1rem;
-		align-items: baseline;
-	}
-
-	.short a {
-		font-size: 1.2rem;
-		font-weight: 600;
-		color: var(--accent);
-		overflow-wrap: anywhere;
-	}
-
-	.destination {
-		grid-row: 2;
-		overflow: hidden;
-		color: var(--faded);
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.numbers {
-		grid-row: 1 / 3;
-		grid-column: 2;
-		align-self: center;
-		font-variant-numeric: tabular-nums;
-	}
-
-	@media (max-width: 40rem) {
-		li {
-			grid-template-columns: minmax(0, 1fr);
-		}
-
-		.numbers {
-			grid-row: 3;
-			grid-column: 1;
-		}
-	}
-</style>

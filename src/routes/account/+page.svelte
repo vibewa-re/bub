@@ -13,7 +13,7 @@
 <AppShell>
 	<div class="title"><h1>Account</h1></div>
 
-	<form class="form narrow" method="post" {@attach enhance()}>
+	<form class="form max-w-xl" method="post" {@attach enhance()}>
 		<h2>Change password</h2>
 		<!-- Tells password managers which saved login to update. -->
 		<input type="email" value={data.email} autocomplete="username" readonly hidden />

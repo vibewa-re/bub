@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import RadioGroup from '#lib/components/RadioGroup.svelte';
 	import type { PageProps } from './$types';
 	import DomainSetup from './DomainSetup.svelte';
 
@@ -19,14 +21,14 @@
 <div class="title"><h1>{data.hostname}</h1></div>
 
 {#if data.setup}
-	<div class="setup">
+	<div class="mb-12">
 		<DomainSetup {...data.setup} verified={data.verified} message={form?.message} />
 	</div>
 {/if}
 
 {#if data.verified}
 	<form
-		class="form narrow"
+		class="form max-w-xl"
 		method="post"
 		action="?/save"
 		{@attach enhance(() => {
@@ -37,25 +39,26 @@
 			};
 		})}
 	>
-		<fieldset class="fieldset">
-			<legend>When a link doesn't exist</legend>
-			<label class="choice">
-				<input type="radio" name="mode" value="default" bind:group={mode} />
-				Show the default page
-			</label>
-			<label class="choice">
-				<input type="radio" name="mode" value="html" bind:group={mode} />
-				Show custom HTML
-			</label>
-			<label class="choice">
-				<input type="radio" name="mode" value="cloak" bind:group={mode} />
-				Show another link, keeping this address
-			</label>
-		</fieldset>
+		<RadioGroup
+			legend="When a link doesn't exist"
+			name="mode"
+			bind:value={mode}
+			options={[
+				{ value: 'default', label: 'Show the default page' },
+				{ value: 'html', label: 'Show custom HTML' },
+				{ value: 'cloak', label: 'Show another link, keeping this address' }
+			]}
+		/>
 		{#if mode === 'html'}
 			<label class="field">
 				HTML
-				<textarea name="html" rows="10" spellcheck="false" required bind:value={html}></textarea>
+				<textarea
+					class="resize-y font-mono text-base"
+					name="html"
+					rows="10"
+					spellcheck="false"
+					required
+					bind:value={html}></textarea>
 			</label>
 		{:else if mode === 'cloak'}
 			<label class="field">
@@ -65,44 +68,18 @@
 			</label>
 		{/if}
 		<p class="error" role="alert">{form?.message ?? ''}</p>
-		<div class="submit">
+		<div class="flex items-center gap-4">
 			<button class="button">Save</button>
 			<span role="status">{saved ? 'Saved' : ''}</span>
 		</div>
 	</form>
 {/if}
 
-<form
-	class="delete"
-	method="post"
-	action="?/delete"
-	onsubmit={(event) => {
-		if (!confirm(`Delete ${data.hostname} with all its links and click history?`)) {
-			event.preventDefault();
-		}
-	}}
->
-	<button class="text-button error">Delete domain</button>
-</form>
-
-<style>
-	textarea {
-		font-family: ui-monospace, monospace;
-		font-size: 0.9rem;
-		resize: vertical;
-	}
-
-	.setup {
-		margin-bottom: 3rem;
-	}
-
-	.submit {
-		display: flex;
-		gap: 1rem;
-		align-items: center;
-	}
-
-	.delete {
-		margin-top: 3rem;
-	}
-</style>
+<div class="mt-12">
+	<ConfirmDialog title="Delete domain" action="?/delete">
+		{#snippet trigger(props)}
+			<button {...props} class="text-button error">Delete domain</button>
+		{/snippet}
+		This deletes <strong>{data.hostname}</strong> with all its links and click history.
+	</ConfirmDialog>
+</div>

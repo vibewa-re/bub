@@ -4,9 +4,9 @@
 	let { value, label, muted = false }: { value: string; label: string; muted?: boolean } = $props();
 </script>
 
-<div>
+<div class="flex w-full items-center gap-4">
 	<input
-		class={['input', { muted }]}
+		class={['input', muted && 'border-line bg-muted text-faded']}
 		{value}
 		aria-label={label}
 		readonly
@@ -14,18 +14,3 @@
 	/>
 	<CopyButton {value} {label} />
 </div>
-
-<style>
-	div {
-		display: flex;
-		gap: 1rem;
-		align-items: center;
-		width: 100%;
-	}
-
-	.muted {
-		border-color: var(--line);
-		color: var(--faded);
-		background: var(--muted);
-	}
-</style>

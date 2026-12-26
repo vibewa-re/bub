@@ -2,6 +2,9 @@
 	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import AppShell from '#lib/components/AppShell.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import RadioGroup from '#lib/components/RadioGroup.svelte';
+	import Select from '#lib/components/Select.svelte';
 	import { providerNames } from '#lib/email-providers.ts';
 	import type { PageProps } from './$types';
 
@@ -46,7 +49,7 @@
 	{/if}
 
 	{#if data.sentTo}
-		<section class="code narrow">
+		<section class="mt-8 grid max-w-xl gap-5">
 			<h2>Enter the code</h2>
 			<p>
 				We sent a code to {data.sentTo}. The new settings take effect once you enter it.
@@ -72,7 +75,7 @@
 	{/if}
 
 	<form
-		class="form narrow settings"
+		class="form mt-10 mb-12 max-w-xl"
 		method="post"
 		action="?/test"
 		{@attach enhance(() => {
@@ -84,25 +87,20 @@
 			};
 		})}
 	>
-		<fieldset class="fieldset">
-			<legend>Send through</legend>
-			<label class="choice">
-				<input type="radio" name="provider" value="smtp" bind:group={fields.provider} />
-				An SMTP server
-			</label>
-			<label class="choice">
-				<input type="radio" name="provider" value="resend" bind:group={fields.provider} />
-				Resend
-			</label>
-			<label class="choice">
-				<input type="radio" name="provider" value="ses" bind:group={fields.provider} />
-				Amazon SES
-			</label>
-		</fieldset>
+		<RadioGroup
+			legend="Send through"
+			name="provider"
+			bind:value={fields.provider}
+			options={[
+				{ value: 'smtp', label: 'An SMTP server' },
+				{ value: 'resend', label: 'Resend' },
+				{ value: 'ses', label: 'Amazon SES' }
+			]}
+		/>
 
 		{#if fields.provider === 'smtp'}
-			<div class="pair">
-				<label class="field">
+			<div class="flex gap-4">
+				<label class="field flex-1 content-start">
 					Server
 					<input
 						name="host"
@@ -113,18 +111,22 @@
 						required
 					/>
 				</label>
-				<label class="field port">
+				<label class="field flex-none basis-28 content-start">
 					Port
 					<input type="number" name="port" bind:value={fields.port} min="1" max="65535" required />
 				</label>
 			</div>
 			<label class="field">
 				Encryption
-				<select name="security" bind:value={fields.security}>
-					<option value="starttls">STARTTLS (usually port 587)</option>
-					<option value="tls">TLS (usually port 465)</option>
-					<option value="none">None</option>
-				</select>
+				<Select
+					name="security"
+					bind:value={fields.security}
+					options={[
+						{ value: 'starttls', label: 'STARTTLS (usually port 587)' },
+						{ value: 'tls', label: 'TLS (usually port 465)' },
+						{ value: 'none', label: 'None' }
+					]}
+				/>
 			</label>
 			<label class="field">
 				Username
@@ -219,40 +221,12 @@
 	</form>
 
 	{#if data.isOn}
-		<form
-			method="post"
-			action="?/off"
-			onsubmit={(event) => {
-				if (!confirm('Turn email off and delete its settings?')) event.preventDefault();
-			}}
-		>
-			<button class="text-button error">Turn email off</button>
-		</form>
+		<ConfirmDialog title="Turn email off" action="?/off">
+			{#snippet trigger(props)}
+				<button {...props} class="text-button error">Turn email off</button>
+			{/snippet}
+			This deletes its settings. bub can't verify addresses, reset passwords or send invitations without
+			email.
+		</ConfirmDialog>
 	{/if}
 </AppShell>
-
-<style>
-	.code {
-		display: grid;
-		gap: 1.25rem;
-		margin-top: 2rem;
-	}
-
-	.settings {
-		margin: 2.5rem 0 3rem;
-	}
-
-	.pair {
-		display: flex;
-		gap: 1rem;
-	}
-
-	.pair .field {
-		flex: 1;
-		align-content: start;
-	}
-
-	.pair .port {
-		flex: 0 0 7rem;
-	}
-</style>

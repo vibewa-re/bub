@@ -12,50 +12,17 @@
 <div class="page">
 	<Header />
 
-	<main>
-		<h1 class={{ long: title.length > 8 }}>{title}</h1>
-		<div class="panel">{@render children()}</div>
+	<main
+		class="flex flex-1 flex-col gap-8 pt-12 nav:flex-row nav:items-end nav:justify-between nav:gap-16"
+	>
+		<h1
+			class={[
+				'leading-none font-semibold tracking-tight nav:flex-1',
+				title.length > 8 ? 'text-5xl nav:text-[8vw]' : 'text-6xl nav:text-[13vw]'
+			]}
+		>
+			{title}
+		</h1>
+		<div class="grid w-full max-w-md gap-5">{@render children()}</div>
 	</main>
 </div>
-
-<style>
-	.page {
-		display: flex;
-		flex-direction: column;
-		min-height: 100svh;
-		padding: calc(clamp(1.25rem, 2.5vw, 2rem) + var(--safe-top)) var(--gutter)
-			max(clamp(1.5rem, 3vw, 2.5rem), var(--safe-bottom));
-	}
-
-	main {
-		display: grid;
-		flex: 1;
-		grid-template-columns: 1fr minmax(0, 26rem);
-		align-items: end;
-		gap: 2rem 4rem;
-		padding-top: 3rem;
-	}
-
-	h1 {
-		font-size: clamp(3.5rem, 13vw, 13rem);
-		font-weight: 600;
-		line-height: 0.95;
-		letter-spacing: -0.035em;
-	}
-
-	h1.long {
-		font-size: clamp(2.75rem, 8vw, 8rem);
-	}
-
-	.panel {
-		display: grid;
-		gap: 1.25rem;
-	}
-
-	@media (max-width: 60rem) {
-		main {
-			grid-template-columns: minmax(0, 28rem);
-			align-content: start;
-		}
-	}
-</style>

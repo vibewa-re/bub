@@ -1,10 +1,16 @@
-import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import type { Handle, ResolveOptions, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { CLIENT_IP_HEADER, currentAuth } from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { appHostname, requestHostname, serveShortDomain } from '#lib/server/router.ts';
+
+/** Fetches the font along with the page. Its extended Latin half stays on demand. */
+const preload: NonNullable<ResolveOptions['preload']> = (file) =>
+	file.type === 'font'
+		? file.filename.endsWith('gabarito-latin-wght-normal.woff2')
+		: file.type === 'js' || file.type === 'css';
 
 export const init: ServerInit = () => {
 	if (!building) migrate(db, { migrationsFolder: 'drizzle' });
@@ -25,5 +31,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.user = session.user;
 	}
 
-	return svelteKitHandler({ event, resolve, auth, building });
+	return svelteKitHandler({
+		event,
+		resolve: (event) => resolve(event, { preload }),
+		auth,
+		building
+	});
 };
