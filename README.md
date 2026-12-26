@@ -2,15 +2,9 @@
 
 A self-hostable link shortener for teams. Early in development.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/links-dark.png">
-  <img src="docs/screenshots/links-light.png" alt="The links of an organization, with their destinations and clicks">
-</picture>
+![The links of an organization, with their destinations and clicks](docs/screenshots/links.png)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/statistics-dark.png">
-  <img src="docs/screenshots/statistics-light.png" alt="A link's clicks per day, per path and by the site they came from">
-</picture>
+![A link's clicks per day, per path and by the site they came from](docs/screenshots/statistics.png)
 
 Organizations own domains, and domains hold links. Members are viewers, editors (manage links) or admins (also manage domains and members).
 
