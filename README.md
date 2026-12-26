@@ -175,7 +175,7 @@ With email on, everyone has to confirm their address before they can log in, inc
 
 ## Avatars
 
-Avatars come from [Gravatar](https://gravatar.com). The browser asks for them with a hash of the account's email address, and people without a Gravatar get their initial instead.
+The user menu shows people's initial. An administrator can turn on profile pictures from [Gravatar](https://gravatar.com) under Instance settings. Each person's browser then asks gravatar.com for their picture with a hash of their email address, so Gravatar can tell who uses bub and when. People without a Gravatar keep their initial.
 
 ## Development
 

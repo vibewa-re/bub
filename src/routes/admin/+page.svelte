@@ -17,6 +17,7 @@
 	let signupMode = $state(untrack(() => data.settings.signupMode));
 	let signupDomains = $state(untrack(() => data.settings.signupDomains.join(', ')));
 	let allowCreation = $state(untrack(() => data.settings.allowOrganizationCreation));
+	let showGravatars = $state(untrack(() => data.settings.showGravatars));
 	let saved = $state(false);
 
 	const keepOptions = [
@@ -82,6 +83,12 @@
 		<Checkbox name="allowOrganizationCreation" bind:checked={allowCreation}>
 			Let everyone create organizations
 			<small class="block text-faded">When off, only administrators can</small>
+		</Checkbox>
+		<Checkbox name="showGravatars" bind:checked={showGravatars}>
+			Show profile pictures from Gravatar
+			<small class="block text-faded">
+				When on, people's browsers send gravatar.com a hash of their email address
+			</small>
 		</Checkbox>
 		<p class="error" role="alert">{form?.settingsMessage ?? ''}</p>
 		<div class="flex items-center gap-4">

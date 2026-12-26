@@ -7,6 +7,7 @@ const defaults: Settings = {
 	allowOrganizationCreation: true,
 	signupMode: 'open',
 	signupDomains: [],
+	showGravatars: false,
 	clickRetentionDays: null,
 	email: null,
 	emailPending: null

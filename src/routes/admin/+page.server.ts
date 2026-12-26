@@ -13,11 +13,22 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const current = requireInstanceAdmin(locals);
-	const { allowOrganizationCreation, signupMode, signupDomains, clickRetentionDays } =
-		getSettings();
+	const {
+		allowOrganizationCreation,
+		signupMode,
+		signupDomains,
+		showGravatars,
+		clickRetentionDays
+	} = getSettings();
 	const email = await getEmailConfig();
 	return {
-		settings: { allowOrganizationCreation, signupMode, signupDomains, clickRetentionDays },
+		settings: {
+			allowOrganizationCreation,
+			signupMode,
+			signupDomains,
+			showGravatars,
+			clickRetentionDays
+		},
 		emailOn: isEmailOn(),
 		emailProvider: email?.provider ?? null,
 		admins: db
@@ -34,7 +45,10 @@ export const actions: Actions = {
 	save: async ({ locals, request }) => {
 		requireInstanceAdmin(locals);
 		const data = await request.formData();
-		const allowOrganizationCreation = data.has('allowOrganizationCreation');
+		const switches = {
+			allowOrganizationCreation: data.has('allowOrganizationCreation'),
+			showGravatars: data.has('showGravatars')
+		};
 		const signupMode = text(data, 'signupMode');
 
 		if (signupMode === 'domains') {
@@ -50,12 +64,12 @@ export const actions: Actions = {
 				signupDomains.add(domain);
 			}
 			saveSettings({
-				allowOrganizationCreation,
+				...switches,
 				signupMode,
 				signupDomains: [...signupDomains]
 			});
 		} else if (signupMode === 'open' || signupMode === 'invite') {
-			saveSettings({ allowOrganizationCreation, signupMode });
+			saveSettings({ ...switches, signupMode });
 		} else {
 			return fail(400, { settingsMessage: 'Choose who can sign up.' });
 		}

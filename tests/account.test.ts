@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import {
 	emailOf,
@@ -29,6 +30,29 @@ describe('changing your name', () => {
 		expect((await visitor.submit('/account?/name', { name: '   ' })).status).toBe(400);
 		expect((await visitor.get('/account')).body).toContain('value="Name Changed"');
 	});
+});
+
+test('nothing refers to Gravatar until an administrator turns it on', async () => {
+	const root = (await login('Root', PASSWORD))!;
+	const visitor = await bub.signUp('Gravy');
+	const hash = createHash('sha256').update(emailOf('Gravy')).digest('hex');
+	const set = (fields: Record<string, string>) =>
+		root.submit('/admin?/save', {
+			signupMode: 'open',
+			allowOrganizationCreation: 'on',
+			...fields
+		});
+	const pages = async () => {
+		const replies = [];
+		for (const target of ['/', '/o', '/account']) replies.push((await visitor.get(target)).body);
+		return replies.join();
+	};
+
+	expect(await pages()).not.toMatch(new RegExp(`gravatar|${hash}`, 'i'));
+	expect((await set({ showGravatars: 'on' })).status).toBe(200);
+	expect((await visitor.get('/o')).body).toContain(`src="https://gravatar.com/avatar/${hash}`);
+	expect((await set({})).status).toBe(200);
+	expect(await pages()).not.toMatch(new RegExp(`gravatar|${hash}`, 'i'));
 });
 
 describe('changing your email address without email set up', () => {
