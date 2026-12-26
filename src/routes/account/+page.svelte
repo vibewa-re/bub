@@ -6,6 +6,8 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { saving } from '#lib/saving.ts';
 	import type { PageProps } from './$types';
+	import Passkeys from './Passkeys.svelte';
+	import TwoFactor from './TwoFactor.svelte';
 
 	let { data, form }: PageProps = $props();
 
@@ -85,6 +87,14 @@
 			{form?.passwordChanged ? 'Password changed. Your other devices have been logged out.' : ''}
 		</p>
 	</form>
+
+	<TwoFactor
+		on={data.twoFactor}
+		recoveryCodesLeft={data.recoveryCodesLeft}
+		message={form?.twoFactorMessage}
+	/>
+
+	<Passkeys passkeys={data.passkeys} />
 
 	<section class="mt-12 grid max-w-xl gap-5">
 		<h2>Delete account</h2>

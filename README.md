@@ -34,7 +34,7 @@ If you forget your password and email isn't set up, create a link for choosing a
 docker compose exec bub node reset-password.ts you@example.com
 ```
 
-Without an address, it lists the administrators.
+Without an address, it lists the administrators. If you lost both your authenticator app and your recovery codes, [turn off two-factor authentication](#two-factor-authentication-and-passkeys) the same way.
 
 ### Updating
 
@@ -57,7 +57,7 @@ This writes the whole database to a file, and bub can keep running meanwhile:
 docker compose exec -T bub node backup.ts > bub-backup.db
 ```
 
-Keep the file private, because it contains everyone's email addresses and password hashes. If you [limit how long clicks are kept](#click-history), older backups still contain the deleted ones. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email has to be set up again after restoring.
+Keep the file private, because it contains everyone's email addresses and password hashes. If you [limit how long clicks are kept](#click-history), older backups still contain the deleted ones. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email has to be set up again after restoring, and [two-factor authentication](#two-factor-authentication-and-passkeys) has to be turned off on the server for everyone who uses it.
 
 For a backup every night at four, create the directory `backups`, run `crontab -e` and add this line with the path of your own directory. It keeps the last 30 days:
 
@@ -148,7 +148,7 @@ npm run build
 node --env-file=.env build
 ```
 
-Start it from the project root, since migrations are read from `drizzle/`. Behind a proxy, also set `ADDRESS_HEADER=X-Forwarded-For`. The requirements for the proxy are the same as above. To reset a password on the server, run `npm run reset-password you@example.com`.
+Start it from the project root, since migrations are read from `drizzle/`. Behind a proxy, also set `ADDRESS_HEADER=X-Forwarded-For`. The requirements for the proxy are the same as above. To reset a password on the server, run `npm run reset-password you@example.com`, and to turn off two-factor authentication, `npm run disable-two-factor you@example.com`.
 
 To make a backup, run `node --env-file=.env src/commands/backup.ts > bub-backup.db`. To restore it, stop bub, delete the files next to the database that end in `-wal` and `-shm`, and replace the database with the backup.
 
@@ -172,6 +172,16 @@ For each click, bub stores the time, the path, the site it came from and the bro
 Email is optional and set up by an administrator under Instance settings, through an SMTP server, [Resend](https://resend.com) or Amazon SES. New settings take effect once the administrator enters a code that was sent through them. The credentials are stored encrypted with `BETTER_AUTH_SECRET`, so changing that secret means setting email up again. Sending through Amazon SES hasn't been tried with a real AWS account yet, so please [report](https://github.com/vibewa-re/bub/issues) any problems with it.
 
 With email on, everyone has to confirm their address before they can log in, including people who signed up earlier. Changing an address takes effect once the new one is confirmed too. bub then also offers password resets and emails invitations. Without it, admins copy invitation links and send them themselves, and limiting signups to email domains only keeps out people who don't know those domains.
+
+## Two-factor authentication and passkeys
+
+Everyone can turn on two-factor authentication on their account page. Logging in with the password then also takes a code from an authenticator app, or one of ten recovery codes that each work once. Someone who lost both needs whoever runs the server, who can turn it off for them:
+
+```sh
+docker compose exec bub node disable-two-factor.ts them@example.com
+```
+
+People can also add passkeys, to log in with a fingerprint, face, screen lock or security key instead of the password. A passkey is two factors in one, so it doesn't ask for a code. Passkeys belong to the domain in `ORIGIN` and stop working if bub moves to another one. Browsers only offer them over HTTPS and on `localhost`.
 
 ## Avatars
 

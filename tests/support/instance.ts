@@ -139,8 +139,18 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 
 	const db = new Database(file);
 
+	const runCommand = (name: string, parameters: string[]) => {
+		const { status, stdout, stderr } = spawnSync(
+			process.execPath,
+			[`src/commands/${name}.ts`, ...parameters],
+			{ env: { ...process.env, DATABASE_URL: file, ORIGIN: origin }, encoding: 'utf8' }
+		);
+		return { status, output: stdout + stderr };
+	};
+
 	return {
 		db,
+		origin,
 		visitor: (address?: string) => new Visitor(origin, address),
 
 		/** Sets the TXT records of a name, each in the pieces DNS would send, or an error code. */
@@ -219,14 +229,10 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 		},
 
 		/** Runs the reset-password command on the server. */
-		resetPassword(...parameters: string[]) {
-			const { status, stdout, stderr } = spawnSync(
-				process.execPath,
-				['src/commands/reset-password.ts', ...parameters],
-				{ env: { ...process.env, DATABASE_URL: file, ORIGIN: origin }, encoding: 'utf8' }
-			);
-			return { status, output: stdout + stderr };
-		},
+		resetPassword: (...parameters: string[]) => runCommand('reset-password', parameters),
+
+		/** Runs the disable-two-factor command on the server. */
+		disableTwoFactor: (...parameters: string[]) => runCommand('disable-two-factor', parameters),
 
 		async stop() {
 			db.close();

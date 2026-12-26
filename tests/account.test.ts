@@ -283,7 +283,19 @@ describe('changing your password', () => {
 	test('is only for people who are logged in, like everything on the page', async () => {
 		const login = { status: 303, location: '/login' };
 		expect(await bub.visitor().get('/account')).toMatchObject(login);
-		for (const action of ['name', 'email', 'password', 'delete']) {
+		const actions = [
+			'name',
+			'email',
+			'password',
+			'setUpTwoFactor',
+			'confirmTwoFactor',
+			'replaceRecoveryCodes',
+			'turnOffTwoFactor',
+			'addPasskey',
+			'removePasskey',
+			'delete'
+		];
+		for (const action of actions) {
 			expect(await bub.visitor().submit(`/account?/${action}`)).toMatchObject(login);
 		}
 	});
