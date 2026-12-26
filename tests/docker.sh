@@ -13,6 +13,7 @@ grep -q 127.0.0.1:443:443 "$work/compose.yaml"
 cat > "$work/.env" <<ENV
 ORIGIN=https://bub.example.com
 BETTER_AUTH_SECRET=$(openssl rand -base64 32)
+BUB_VERSION=test
 ENV
 
 compose() {
@@ -100,6 +101,19 @@ link=$(compose exec -T bub node reset-password.ts ada@example.com | grep '^https
 expect 'a password can be reset on the server' \
 	"$(status "$link" --header 'Origin: https://bub.example.com' --data 'password=a-new-password')" \
 	'303 https://bub.example.com/login?reset'
+
+compose exec -T bub node backup.ts > "$work/backup.db"
+database "db.exec('DELETE FROM link; DELETE FROM user')"
+expect 'links can be lost' "$(status https://go.example.com/menu)" '404 '
+compose stop bub
+compose run --rm -T --no-deps bub sh -c \
+	'cat > /data/new.db && test -s /data/new.db && rm -f /data/bub.db-* && mv /data/new.db /data/bub.db' \
+	< "$work/backup.db"
+compose up --detach --wait
+expect 'restoring a backup brings links back' \
+	"$(status https://go.example.com/menu)" '302 https://example.org/menu'
+expect 'restoring a backup brings accounts back' \
+	"$(database "console.log(db.prepare('SELECT email FROM user').pluck().get())")" ada@example.com
 
 compose stop caddy
 expect 'another proxy can use bub directly' \

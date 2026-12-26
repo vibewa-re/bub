@@ -1,6 +1,8 @@
 # Runs bub with automatic HTTPS. See "Installation" in the README.
 services:
   bub:
+    # With --build, this is built from the files in this directory instead of downloaded.
+    image: ghcr.io/vibewa-re/bub:${BUB_VERSION:-latest}
     build: .
     restart: unless-stopped
     environment:

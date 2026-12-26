@@ -2,6 +2,16 @@
 
 A self-hostable link shortener for teams. Early in development.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/links-dark.png">
+  <img src="docs/screenshots/links-light.png" alt="The links of an organization, with their destinations and clicks">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/statistics-dark.png">
+  <img src="docs/screenshots/statistics-light.png" alt="A link's clicks per day, per path and by the site they came from">
+</picture>
+
 Organizations own domains, and domains hold links. Members are viewers, editors (manage links) or admins (also manage domains and members).
 
 The first account created on an instance becomes its administrator, so sign up before you share the address. Administrators can appoint others and decide in the instance settings whether everyone may create organizations, and who may sign up: anyone, only invited people, or only addresses at certain email domains. An invitation link always lets its recipient sign up. People join an existing organization through an invitation link from one of its admins.
@@ -11,8 +21,8 @@ The first account created on an instance becomes its administrator, so sign up b
 You need a server with a public address, [Docker](https://docs.docker.com/engine/install/) and a domain for bub itself, such as `bub.example.com`. Add an A record for that domain with the server's IP address, and open ports 80 and 443. Then, on the server:
 
 ```sh
-git clone https://github.com/vibewa-re/bub.git
-cd bub
+mkdir bub && cd bub
+curl -fO https://raw.githubusercontent.com/vibewa-re/bub/main/compose.yaml
 echo "ORIGIN=https://bub.example.com" > .env     # the address of your bub
 echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)" >> .env
 docker compose up -d
@@ -22,7 +32,7 @@ Open the address and sign up right away, because the first account becomes the a
 
 This includes [Caddy](https://caddyserver.com), which takes care of HTTPS: bub and every verified domain get a certificate the first time someone opens them.
 
-To update, run `git pull` and `docker compose up -d --build`. The database is kept in the Docker volume `bub_data`.
+If Docker says that port 80 or 443 is already in use, the server already has a web server. Keep it and continue with [your own proxy](#with-your-own-proxy).
 
 If you forget your password and email isn't set up, create a link for choosing a new one on the server:
 
@@ -31,6 +41,49 @@ docker compose exec bub node reset-password.ts you@example.com
 ```
 
 Without an address, it lists the administrators.
+
+### Updating
+
+[Make a backup](#backups) first, then:
+
+```sh
+docker compose pull bub
+docker compose up -d
+```
+
+This installs the latest [release](https://github.com/vibewa-re/bub/releases). To choose when to move to a new version, set one in `.env`, such as `BUB_VERSION=1.2`. bub updates its database when it starts, and an older version may not be able to read it afterwards. To go back, restore the backup you made before updating.
+
+If you start bub without Caddy, add `bub` to the end of the second command, here and everywhere else.
+
+### Backups
+
+This writes the whole database to a file, and bub can keep running meanwhile:
+
+```sh
+docker compose exec -T bub node backup.ts > bub-backup.db
+```
+
+Keep the file private, because it contains everyone's email addresses and password hashes. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email has to be set up again after restoring.
+
+For a backup every night at four, create the directory `backups`, run `crontab -e` and add this line with the path of your own directory. It keeps the last 30 days:
+
+```
+0 4 * * * cd /home/you/bub && docker compose exec -T bub node backup.ts > backups/$(date +\%F).db && find backups -name '*.db' -mtime +30 -delete
+```
+
+Copy the backups to another machine now and then, or they are lost together with the server.
+
+To restore one, which replaces everything bub has now:
+
+```sh
+docker compose stop bub
+docker compose run --rm -T --no-deps bub sh -c \
+  'cat > /data/new.db && test -s /data/new.db && rm -f /data/bub.db-* && mv /data/new.db /data/bub.db' \
+  < bub-backup.db
+docker compose up -d
+```
+
+To move bub to another server, install it there with the same `.env` and restore a backup.
 
 ### With your own proxy
 
@@ -46,9 +99,54 @@ bub then listens on `127.0.0.1:3000`. Set `BUB_PORT` in `.env` to use another po
 - keep the original `Host` header, or links won't be found,
 - set `X-Forwarded-For` to the visitor's address, which the login rate limits rely on. With several proxies in a row, set `XFF_DEPTH` in `.env` to how many there are.
 
+#### Caddy
+
+Caddy can get certificates for bub's domains by itself, next to the sites it already serves. Add this to your Caddyfile. A Caddyfile can only have one block without a name at the top, so if yours has one, put `on_demand_tls` in there:
+
+```caddy
+{
+	on_demand_tls {
+		ask http://127.0.0.1:3000/.well-known/bub/certificate
+	}
+}
+
+https:// {
+	tls {
+		on_demand
+	}
+	reverse_proxy 127.0.0.1:3000
+}
+```
+
+Your other sites keep their own certificates. For this to work, ports 80 and 443 have to be open to everyone. With Cloudflare, set the DNS records to "DNS only".
+
+#### Caddy behind Cloudflare
+
+If the server only accepts traffic from Cloudflare, use a certificate from Cloudflare instead. Create one under SSL/TLS → Origin Server for each domain, which includes its subdomains, and save the certificate and its key on the server. Then add this to your Caddyfile, with `servers` in the block at the top if there is one already:
+
+```caddy
+{
+	servers {
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+	}
+}
+
+example.com, *.example.com {
+	tls /etc/caddy/certs/example.com.pem /etc/caddy/certs/example.com.key
+	reverse_proxy 127.0.0.1:3000
+}
+```
+
+These are [Cloudflare's addresses](https://www.cloudflare.com/ips/), which rarely change. Then:
+
+- Add `XFF_DEPTH=2` to `.env` and run `docker compose up -d bub`, since visitors now pass two proxies.
+- In Cloudflare, set the SSL/TLS mode to "Full (strict)" and the DNS records of bub and its short domains to "Proxied".
+
+Subdomains of `example.com` then work without further changes on the server. Any other domain needs its own certificate and entry.
+
 ### Without Docker
 
-With Node.js 22.18 or newer, set up `.env` as described under [Development](#development), then:
+With Node.js 22.18 or newer, clone this repository and set up `.env` as described under [Development](#development), then:
 
 ```sh
 npm ci
@@ -57,6 +155,8 @@ node --env-file=.env build
 ```
 
 Start it from the project root, since migrations are read from `drizzle/`. Behind a proxy, also set `ADDRESS_HEADER=X-Forwarded-For`. The requirements for the proxy are the same as above. To reset a password on the server, run `npm run reset-password you@example.com`.
+
+To make a backup, run `node --env-file=.env src/commands/backup.ts > bub-backup.db`. To restore it, stop bub, delete the files next to the database that end in `-wal` and `-shm`, and replace the database with the backup.
 
 ## Domains
 
@@ -105,3 +205,7 @@ npm test               # builds bub and tests it over HTTP
 ```
 
 GitHub runs the same three on every push. It also runs `bash tests/docker.sh`, which installs bub with Docker and uses it over HTTPS.
+
+To run your own changes with Docker, use `docker compose up -d --build`.
+
+To release a version, run `npm version 1.2.0` on an up-to-date `main` and `git push --follow-tags`. Once all checks pass, GitHub publishes the image and the release.
