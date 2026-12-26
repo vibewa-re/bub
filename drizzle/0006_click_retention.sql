@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `click_retention_days` integer;

@@ -1,9 +1,9 @@
 import { ORIGIN } from '$app/env/private';
 import type { RequestEvent } from '@sveltejs/kit';
 import { and, eq, isNotNull } from 'drizzle-orm';
-import { isBot } from '#lib/server/bots.ts';
+import { recordClick } from '#lib/server/clicks.ts';
 import { db } from '#lib/server/db/index.ts';
-import { click, domain, link, linkPath } from '#lib/server/db/schema.ts';
+import { domain, link, linkPath } from '#lib/server/db/schema.ts';
 import { trimSlashes } from '#lib/server/links.ts';
 import { answerProbe, PROBE_PATH } from '#lib/server/reach.ts';
 
@@ -49,18 +49,7 @@ export function serveShortDomain(event: RequestEvent, hostname: string): Respons
 		return new Response(null, { status: 503, headers: { 'cache-control': 'no-store' } });
 	}
 
-	if (event.request.method === 'GET') {
-		const userAgent = event.request.headers.get('user-agent');
-		db.insert(click)
-			.values({
-				linkId: target.id,
-				path,
-				referrer: event.request.headers.get('referer'),
-				userAgent,
-				bot: isBot(userAgent)
-			})
-			.run();
-	}
+	if (event.request.method === 'GET') recordClick(target.id, path, event.request.headers);
 
 	return new Response(null, {
 		status: 302,

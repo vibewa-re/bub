@@ -3,6 +3,7 @@ import { building } from '$app/env';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { CLIENT_IP_HEADER, currentAuth } from '#lib/server/auth.ts';
+import { scheduleClickDeletion } from '#lib/server/click-retention.ts';
 import { db } from '#lib/server/db/index.ts';
 import { appHostname, requestHostname, serveShortDomain } from '#lib/server/router.ts';
 
@@ -13,7 +14,9 @@ const preload: NonNullable<ResolveOptions['preload']> = (file) =>
 		: file.type === 'js' || file.type === 'css';
 
 export const init: ServerInit = () => {
-	if (!building) migrate(db, { migrationsFolder: 'drizzle' });
+	if (building) return;
+	migrate(db, { migrationsFolder: 'drizzle' });
+	scheduleClickDeletion();
 };
 
 export const handle: Handle = async ({ event, resolve }) => {

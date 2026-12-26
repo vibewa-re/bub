@@ -5,8 +5,11 @@
 	import { resolve } from '$app/paths';
 	import AppShell from '#lib/components/AppShell.svelte';
 	import Checkbox from '#lib/components/Checkbox.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import RadioGroup from '#lib/components/RadioGroup.svelte';
+	import Select from '#lib/components/Select.svelte';
 	import { providerNames } from '#lib/email-providers.ts';
+	import { retentionPeriods } from '#lib/retention-periods.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -15,6 +18,16 @@
 	let signupDomains = $state(untrack(() => data.settings.signupDomains.join(', ')));
 	let allowCreation = $state(untrack(() => data.settings.allowOrganizationCreation));
 	let saved = $state(false);
+
+	const keepOptions = [
+		{ value: 'forever', label: 'Until their link is deleted' },
+		...retentionPeriods.map((days) => ({ value: String(days), label: `For ${days} days` }))
+	];
+	let kept = $derived(String(data.settings.clickRetentionDays ?? 'forever'));
+	let keep = $state(untrack(() => kept));
+	let deletesClicks = $derived(
+		keep !== 'forever' && (kept === 'forever' || Number(keep) < Number(kept))
+	);
 </script>
 
 <svelte:head>
@@ -76,6 +89,32 @@
 			<span role="status">{saved ? 'Saved' : ''}</span>
 		</div>
 	</form>
+
+	<section class="form mt-12 max-w-xl">
+		<h2>Click history</h2>
+		<label class="field">
+			Keep clicks
+			<Select name="keep" options={keepOptions} bind:value={keep} />
+		</label>
+		<p class="error" role="alert">{form?.clicksMessage ?? ''}</p>
+		<div class="flex items-center gap-4">
+			{#if deletesClicks}
+				<ConfirmDialog title="Delete older clicks" action="?/clicks" fields={{ keep }}>
+					{#snippet trigger(props)}
+						<button {...props} class="button">Save</button>
+					{/snippet}
+					This deletes the clicks from more than {keep} days ago on every link of this instance, now and
+					from then on. Click totals drop accordingly. This can't be undone.
+				</ConfirmDialog>
+			{:else}
+				<form method="post" action="?/clicks" {@attach enhance()}>
+					<input type="hidden" name="keep" value={keep} />
+					<button class="button">Save</button>
+				</form>
+			{/if}
+			<span role="status">{form?.clicksSaved && keep === kept ? 'Saved' : ''}</span>
+		</div>
+	</section>
 
 	<section class="mt-12 grid gap-5">
 		<h2>Email</h2>

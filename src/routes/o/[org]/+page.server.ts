@@ -11,7 +11,7 @@ import {
 } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
-import { click, domain, link, linkPath } from '#lib/server/db/schema.ts';
+import { clickCount, domain, link, linkPath } from '#lib/server/db/schema.ts';
 import type { PageServerLoad } from './$types';
 
 const PAGE_SIZE = 25;
@@ -38,7 +38,7 @@ export const load: PageServerLoad = async (event) => {
 			path: linkPath.path,
 			destination: link.destination,
 			paths: db.$count(linkPath, eq(linkPath.linkId, link.id)),
-			clicks: db.$count(click, and(eq(click.linkId, link.id), eq(click.bot, false)))
+			clicks: sql<number>`(select coalesce(sum(${clickCount.clicks}), 0) from ${clickCount} where ${eq(clickCount.linkId, link.id)})`
 		})
 		.from(link)
 		.innerJoin(domain, eq(domain.id, link.domainId))

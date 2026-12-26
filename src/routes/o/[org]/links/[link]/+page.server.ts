@@ -4,6 +4,7 @@ import { requireMember, type Role } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, link, linkPath } from '#lib/server/db/schema.ts';
 import { readLinkForm, saveLink } from '#lib/server/links.ts';
+import { getSettings } from '#lib/server/settings.ts';
 import { linkStatistics } from '#lib/server/statistics.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -45,6 +46,7 @@ export const load: PageServerLoad = (event) => {
 	const removed = [...statistics.paths.keys()].filter((path) => !paths.includes(path));
 	return {
 		days,
+		retentionDays: getSettings().clickRetentionDays,
 		link: {
 			hostname: found.hostname,
 			destination: found.destination,

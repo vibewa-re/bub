@@ -57,7 +57,7 @@ This writes the whole database to a file, and bub can keep running meanwhile:
 docker compose exec -T bub node backup.ts > bub-backup.db
 ```
 
-Keep the file private, because it contains everyone's email addresses and password hashes. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email has to be set up again after restoring.
+Keep the file private, because it contains everyone's email addresses and password hashes. If you [limit how long clicks are kept](#click-history), older backups still contain the deleted ones. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email has to be set up again after restoring.
 
 For a backup every night at four, create the directory `backups`, run `crontab -e` and add this line with the path of your own directory. It keeps the last 30 days:
 
@@ -163,9 +163,13 @@ To check the second one, bub opens the domain itself. Some networks don't let a 
 
 Names ending in `.localhost` need neither record.
 
+## Click history
+
+For each click, bub stores the time, the path, the site it came from and the browser's user agent, but no IP address. It keeps them until the link is deleted, unless an administrator sets a limit under Instance settings. Older clicks are then deleted automatically, within an hour after a day (in UTC) gets too old, and no longer count towards the totals.
+
 ## Email
 
-Email is optional and set up by an administrator under Instance settings, through an SMTP server, [Resend](https://resend.com) or Amazon SES. New settings take effect once the administrator enters a code that was sent through them. The credentials are stored encrypted with `BETTER_AUTH_SECRET`, so changing that secret means setting email up again.
+Email is optional and set up by an administrator under Instance settings, through an SMTP server, [Resend](https://resend.com) or Amazon SES. New settings take effect once the administrator enters a code that was sent through them. The credentials are stored encrypted with `BETTER_AUTH_SECRET`, so changing that secret means setting email up again. Sending through Amazon SES hasn't been tried with a real AWS account yet, so please [report](https://github.com/vibewa-re/bub/issues) any problems with it.
 
 With email on, everyone has to confirm their address before they can log in, including people who signed up earlier. Changing an address takes effect once the new one is confirmed too. bub then also offers password resets and emails invitations. Without it, admins copy invitation links and send them themselves, and limiting signups to email domains only keeps out people who don't know those domains.
 

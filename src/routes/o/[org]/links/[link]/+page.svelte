@@ -10,11 +10,11 @@
 
 	let { data, params, form }: PageProps = $props();
 
-	const periods = [
-		{ days: null, label: 'All time' },
-		{ days: 30, label: 'Last 30 days' },
+	let periods = $derived([
+		{ days: null, label: data.retentionDays ? `Last ${data.retentionDays} days` : 'All time' },
+		...(data.retentionDays === 30 ? [] : [{ days: 30, label: 'Last 30 days' }]),
 		{ days: 7, label: 'Last 7 days' }
-	];
+	]);
 
 	let name = $derived(`${data.link.hostname}/${data.link.paths[0]}`);
 	let { total } = $derived(data.statistics);

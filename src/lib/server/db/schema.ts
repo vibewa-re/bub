@@ -29,6 +29,8 @@ export const settings = sqliteTable('settings', {
 		.notNull()
 		.default('open'),
 	signupDomains: text('signup_domains', { mode: 'json' }).$type<string[]>().notNull().default([]),
+	/** How long clicks are kept. Null means until their link is deleted. */
+	clickRetentionDays: integer('click_retention_days'),
 	/** The active email settings, encrypted because they hold credentials. Null means email is off. */
 	email: text('email'),
 	/** Email settings waiting for an administrator to confirm that a message arrived. */
@@ -114,14 +116,22 @@ export const click = sqliteTable(
 		bot: integer('bot', { mode: 'boolean' }).notNull().default(false),
 		createdAt: createdAt()
 	},
-	// Covers the statistics queries, so they don't have to read every click itself.
-	(table) => [
-		index('click_statistics_idx').on(
-			table.linkId,
-			table.bot,
-			table.createdAt,
-			table.path,
-			table.referrer
-		)
-	]
+	(table) => [index('click_link_idx').on(table.linkId, table.createdAt)]
+);
+
+/** How often people clicked, without bots. Kept up with every click, so that statistics are quick. */
+export const clickCount = sqliteTable(
+	'click_count',
+	{
+		linkId: text('link_id')
+			.notNull()
+			.references(() => link.id, { onDelete: 'cascade' }),
+		/** In UTC, counted from 1970. */
+		day: integer('day').notNull(),
+		path: text('path').notNull(),
+		/** The site people came from, or '' if unknown. */
+		site: text('site').notNull(),
+		clicks: integer('clicks').notNull()
+	},
+	(table) => [primaryKey({ columns: [table.linkId, table.day, table.path, table.site] })]
 );

@@ -1,6 +1,8 @@
 import { fail } from '@sveltejs/kit';
 import { and, asc, eq, ne } from 'drizzle-orm';
+import { retentionPeriods } from '#lib/retention-periods.ts';
 import { requireInstanceAdmin } from '#lib/server/access.ts';
+import { deleteOldClicks } from '#lib/server/click-retention.ts';
 import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/schema.ts';
 import { getEmailConfig, isEmailOn } from '#lib/server/email/config.ts';
@@ -11,10 +13,11 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const current = requireInstanceAdmin(locals);
-	const { allowOrganizationCreation, signupMode, signupDomains } = getSettings();
+	const { allowOrganizationCreation, signupMode, signupDomains, clickRetentionDays } =
+		getSettings();
 	const email = await getEmailConfig();
 	return {
-		settings: { allowOrganizationCreation, signupMode, signupDomains },
+		settings: { allowOrganizationCreation, signupMode, signupDomains, clickRetentionDays },
 		emailOn: isEmailOn(),
 		emailProvider: email?.provider ?? null,
 		admins: db
@@ -56,6 +59,18 @@ export const actions: Actions = {
 		} else {
 			return fail(400, { settingsMessage: 'Choose who can sign up.' });
 		}
+	},
+	clicks: async ({ locals, request }) => {
+		requireInstanceAdmin(locals);
+		const keep = text(await request.formData(), 'keep');
+		const clickRetentionDays = keep === 'forever' ? null : Number(keep);
+		if (clickRetentionDays !== null && !retentionPeriods.includes(clickRetentionDays)) {
+			return fail(400, { clicksMessage: 'Choose how long to keep clicks.' });
+		}
+		saveSettings({ clickRetentionDays });
+		// Can take a while the first time, so the page doesn't wait for it.
+		void deleteOldClicks();
+		return { clicksSaved: true };
 	},
 	add: async ({ locals, request }) => {
 		requireInstanceAdmin(locals);

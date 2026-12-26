@@ -198,6 +198,26 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 			return { status: response.statusCode!, headers: response.headers, body };
 		},
 
+		/** Adds past visits to a link, both the clicks and their counts, as bub does for new ones. */
+		addClicks(
+			link: string,
+			clicks: { at: number; path?: string; referrer?: string | null; bot?: boolean }[]
+		) {
+			const insert = db.prepare(
+				'INSERT INTO click (link_id, path, referrer, bot, created_at) VALUES (?, ?, ?, ?, ?)'
+			);
+			const count = db.prepare(
+				'INSERT INTO click_count VALUES (?, ?, ?, ?, 1) ON CONFLICT DO UPDATE SET clicks = clicks + 1'
+			);
+			db.transaction(() => {
+				for (const { at, path = 'menu', referrer = null, bot = false } of clicks) {
+					insert.run(link, path, referrer, Number(bot), at);
+					const site = referrer ? new URL(referrer).hostname : '';
+					if (!bot) count.run(link, Math.floor(at / 86_400_000), path, site);
+				}
+			})();
+		},
+
 		/** Runs the reset-password command on the server. */
 		resetPassword(...parameters: string[]) {
 			const { status, stdout, stderr } = spawnSync(

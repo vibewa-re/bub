@@ -41,9 +41,18 @@ test('a deleted organization takes everything with it, and nothing else', async 
 	const kept = await bub.createOrganization(owner, 'Kept');
 	await addVisitedLink(kept, 'kept.localhost');
 	await bub.invite(owner, kept, emailOf('Later'));
-	const tables = ['organization', 'member', 'invitation', 'domain', 'link', 'link_path', 'click'];
+	const tables = [
+		'organization',
+		'member',
+		'invitation',
+		'domain',
+		'link',
+		'link_path',
+		'click',
+		'click_count'
+	];
 	const contents = () =>
-		tables.map((table) => bub.db.prepare(`SELECT * FROM "${table}" ORDER BY rowid`).all());
+		tables.map((table) => bub.db.prepare(`SELECT * FROM "${table}" ORDER BY 1, 2`).all());
 	const before = contents();
 
 	const doomed = await bub.createOrganization(owner, 'Doomed');
