@@ -3,9 +3,10 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import { untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { applyAction, enhance } from '$app/forms';
 	import Checkbox from '#lib/components/Checkbox.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import { needsLogin } from '#lib/saving.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
 
 	type Values = { destination: string; indexable: boolean; paths: string[]; domain?: string };
@@ -70,6 +71,8 @@
 			} else if (result.type === 'error') {
 				// Stays open, so that nothing typed is lost.
 				toast("The link couldn't be saved. Try again.", { tone: 'error' });
+			} else if (needsLogin(result)) {
+				await applyAction(result);
 			} else {
 				await onsaved({
 					hostname: hostname ?? domains?.find((option) => option.id === domain)?.hostname ?? '',

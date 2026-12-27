@@ -13,6 +13,9 @@ export function siteIconUrl(site: string, source: SiteIconSource): string | unde
 	const host = URL.parse(site)?.hostname ?? '';
 	// Names inside a local network have no public icon, and nobody else needs to hear of them.
 	const isPublic =
-		/\.[a-z][a-z\d-]+$/i.test(host) && !/\.(local|localhost|internal|lan|test)$/.test(host);
+		/\.[a-z][a-z\d-]+$/i.test(host) &&
+		!/\.(local|localhost|localdomain|internal|intranet|private|corp|home|home\.arpa|lan|test|onion)$/.test(
+			host
+		);
 	return isPublic ? services[source](encodeURIComponent(host)) : undefined;
 }

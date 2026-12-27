@@ -3,6 +3,7 @@
 	import { AlertDialog } from 'bits-ui';
 	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
+	import { needsLogin } from '#lib/saving.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
 
 	let {
@@ -42,11 +43,12 @@
 	let form = $state<HTMLFormElement>();
 
 	const close = enhance(() => async ({ result, update }) => {
-		if (stay && result.type === 'redirect') await refreshAll();
-		else await update();
+		const ran = (result.type === 'success' || result.type === 'redirect') && !needsLogin(result);
+		if (stay && ran) await refreshAll();
+		else await update({ navigate: false });
 		failed = result.type === 'failure' && error !== '';
 		open = failed;
-		if (done && (result.type === 'success' || result.type === 'redirect')) toast(done);
+		if (done && ran) toast(done);
 	});
 </script>
 

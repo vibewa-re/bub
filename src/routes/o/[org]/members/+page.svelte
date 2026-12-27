@@ -46,7 +46,7 @@
 				method="post"
 				action="?/invite"
 				{@attach enhance(() => async ({ result, update }) => {
-					await update();
+					await update({ navigate: false });
 					if (result.type !== 'success') return;
 					inviting = false;
 					const { notice } = (result.data ?? {}) as { notice?: string };

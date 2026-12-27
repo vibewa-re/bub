@@ -574,7 +574,9 @@ describe('site icons', () => {
 			'https://www.google.com/s2/favicons?sz=64&domain=www.example.com'
 		);
 		expect(siteIconUrl(secret, 'none')).toBeUndefined();
-		for (const host of ['localhost', 'nas', 'nas.local', 'wiki.internal', '10.0.0.1', '[::1]'])
-			expect(siteIconUrl(`http://${host}/`, 'duckduckgo')).toBeUndefined();
+		const internal = ['nas', 'nas.local', 'nas.home.arpa', 'wiki.internal', 'wiki.corp'];
+		for (const host of ['localhost', ...internal, '10.0.0.1', '[::1]'])
+			expect(siteIconUrl(`http://${host}/`, 'duckduckgo'), host).toBeUndefined();
+		expect(siteIconUrl('https://home.example/', 'duckduckgo')).toBeDefined();
 	});
 });
