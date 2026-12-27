@@ -4,19 +4,21 @@
 	import X from '@lucide/svelte/icons/x';
 	import { untrack } from 'svelte';
 	import { applyAction, enhance } from '$app/forms';
-	import Checkbox from '#lib/components/Checkbox.svelte';
+	import LinkOptionsField from '#lib/components/LinkOptionsField.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import type { LinkOptions } from '#lib/link-options.ts';
 	import { needsLogin } from '#lib/saving.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
+	import { completeUrl } from '#lib/web-url.ts';
 
-	type Values = { destination: string; indexable: boolean; paths: string[]; domain?: string };
+	type Values = { destination: string; paths: string[]; domain?: string } & Partial<LinkOptions>;
 
 	let {
 		action,
 		submit,
 		domains,
 		hostname,
-		initial = { destination: '', indexable: false, paths: [] },
+		initial = { destination: '', paths: [] },
 		message,
 		onsaved
 	}: {
@@ -36,17 +38,10 @@
 
 	// Copied once, so reloading the page's data doesn't undo what someone is typing.
 	let destination = $state(untrack(() => initial.destination));
-	let indexable = $state(untrack(() => initial.indexable));
 	let paths = $state(untrack(() => (initial.paths.length > 0 ? [...initial.paths] : [''])));
 	let domain = $state(untrack(() => initial.domain || domains?.[0]?.id || ''));
 	let pending = $state(false);
 	let problem = $derived(message);
-
-	/** Saves typing the scheme, which nearly always is this one. */
-	function completeDestination() {
-		const typed = destination.trim();
-		if (typed && !/^[a-z][a-z\d+.-]*:(?!\d)/i.test(typed)) destination = `https://${typed}`;
-	}
 
 	/** 32 characters that are hard to mix up. */
 	const alphabet = 'abcdefghijkmnpqrstuvwxyz23456789';
@@ -89,7 +84,7 @@
 			name="destination"
 			placeholder="https://example.com/page"
 			bind:value={destination}
-			onchange={completeDestination}
+			onchange={() => (destination = completeUrl(destination))}
 			required
 		/>
 	</label>
@@ -105,25 +100,22 @@
 				<Dices />Random
 			</button>
 		</div>
-		<div
-			class={[
-				'grid gap-1.5',
-				domains ? 'grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'grid-cols-[fit-content(50%)_1fr]'
-			]}
-		>
+		<!-- The domain always gets the same share, however long it is and whether it can be changed. -->
+		<div class="joined">
 			{#if domains}
 				<Select
+					class="part flex items-center justify-between gap-2 text-left"
 					name="domain"
 					label="Domain"
 					bind:value={domain}
 					options={domains.map(({ id, hostname }) => ({ value: id, label: hostname }))}
 				/>
 			{:else}
-				<span class="truncate self-center text-faded" title={hostname}>{hostname}/</span>
+				<span class="part truncate text-faded" title={hostname}>{hostname}</span>
 			{/if}
 			<input
 				id="{id}-path"
-				class="input"
+				class="part"
 				name="path"
 				placeholder="launch"
 				bind:value={paths[0]}
@@ -164,7 +156,8 @@
 			<Plus />Add alias
 		</button>
 	</fieldset>
-	<Checkbox name="indexable" bind:checked={indexable}>Let search engines index this link</Checkbox>
+
+	<LinkOptionsField {initial} />
 	<p class="error" role="alert">{problem ?? ''}</p>
 	<button class="button" disabled={pending}>{submit}</button>
 </form>

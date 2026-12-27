@@ -9,7 +9,10 @@
 	import CopyButton from '#lib/components/CopyButton.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EditLinkDialog from '#lib/components/EditLinkDialog.svelte';
+	import LinkOptionIcons from '#lib/components/LinkOptionIcons.svelte';
 	import SiteIcon from '#lib/components/SiteIcon.svelte';
+	import UserAvatar from '#lib/components/UserAvatar.svelte';
+	import { isOver } from '#lib/link-options.ts';
 	import { shortUrl } from '#lib/short-url.ts';
 	import type { PageProps } from './$types';
 
@@ -24,6 +27,8 @@
 	]);
 
 	let name = $derived(`${data.link.hostname}/${data.link.paths[0]}`);
+	const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
+
 	let { total } = $derived(data.statistics);
 </script>
 
@@ -38,31 +43,48 @@
 	<ChevronLeft class="size-4" />Links
 </a>
 
-<div class="flex flex-wrap items-center gap-x-6 gap-y-5">
-	<div class="flex min-w-0 flex-1 basis-80 items-center gap-4">
-		<SiteIcon url={data.link.destination} />
-		<div class="min-w-0">
-			<div class="flex items-center gap-2">
-				<h1 class="text-2xl sm:text-3xl">{name}</h1>
-				<CopyButton
-					icon
-					value={shortUrl(page.url.origin, data.link.hostname, data.link.paths[0])}
-					label={name}
+<div class="flex flex-wrap items-center gap-x-6 gap-y-4">
+	<div class="flex min-w-0 flex-1 basis-80 items-center gap-3">
+		<SiteIcon url={data.link.destination} phones />
+		<h1 class={['text-2xl sm:text-3xl', isOver(data.link.state) && 'text-faded line-through']}>
+			{name}
+		</h1>
+		<CopyButton
+			icon
+			value={shortUrl(page.url.origin, data.link.hostname, data.link.paths[0])}
+			label={name}
+		/>
+	</div>
+	<div class="grid w-full gap-2.5 sm:order-last">
+		<p class="flex items-center gap-1.5 text-faded">
+			<CornerDownRight class="size-4 flex-none" />
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- leads to another site -->
+			<a
+				class="wrap-anywhere no-underline hover:text-ink hover:underline"
+				href={data.link.destination}
+				target="_blank"
+				rel="external noreferrer"
+			>
+				{data.link.destination}
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
+		</p>
+		<p class="flex flex-wrap items-center gap-1.5 text-sm text-faded">
+			{#if data.link.creator}
+				Created by
+				<UserAvatar
+					class="size-5 text-xs"
+					name={data.link.creator.name}
+					src={data.link.creator.avatar}
 				/>
-			</div>
-			<p class="flex items-center gap-1.5 text-faded">
-				<CornerDownRight class="size-4 flex-none" />
-				<!-- eslint-disable svelte/no-navigation-without-resolve -- leads to another site -->
-				<a
-					class="wrap-anywhere no-underline hover:text-ink hover:underline"
-					href={data.link.destination}
-					target="_blank"
-					rel="external noreferrer"
-				>
-					{data.link.destination}
-				</a>
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			</p>
+				{data.link.creator.name}
+			{:else}
+				Created
+			{/if}
+			on {date.format(data.link.createdAt)}
+		</p>
+		<div class="flex flex-wrap items-center gap-1.5 empty:hidden">
+			<LinkOptionIcons link={data.link} labels />
 		</div>
 	</div>
 	{#if data.org.canEdit}

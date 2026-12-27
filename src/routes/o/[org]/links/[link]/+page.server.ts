@@ -2,8 +2,15 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
 import { requireMember, type Role } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
-import { domain, link, linkPath } from '#lib/server/db/schema.ts';
-import { readLinkForm, saveLink } from '#lib/server/links.ts';
+import { domain, link, linkPath, user } from '#lib/server/db/schema.ts';
+import {
+	creatorColumns,
+	creatorOf,
+	linkOptions,
+	linkState,
+	readLinkForm,
+	saveLink
+} from '#lib/server/links.ts';
 import { getSettings } from '#lib/server/settings.ts';
 import { linkStatistics } from '#lib/server/statistics.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
@@ -15,12 +22,14 @@ function requireLink(event: Pick<RequestEvent, 'locals' | 'params'>, atLeast?: R
 			id: link.id,
 			domainId: link.domainId,
 			destination: link.destination,
-			indexable: link.indexable,
+			...linkOptions,
 			createdAt: link.createdAt,
+			...creatorColumns,
 			hostname: domain.hostname
 		})
 		.from(link)
 		.innerJoin(domain, eq(domain.id, link.domainId))
+		.leftJoin(user, eq(user.id, link.createdBy))
 		.where(and(eq(link.id, event.params.link), eq(domain.organizationId, org.id)))
 		.get();
 	if (!found) error(404, 'Not found');
@@ -51,6 +60,15 @@ export const load: PageServerLoad = (event) => {
 			hostname: found.hostname,
 			destination: found.destination,
 			indexable: found.indexable,
+			hasPassword: found.hasPassword,
+			maxUses: found.maxUses,
+			uses: found.uses,
+			startsAt: found.startsAt,
+			expiresAt: found.expiresAt,
+			expiredUrl: found.expiredUrl,
+			state: linkState(found),
+			createdAt: found.createdAt,
+			creator: creatorOf(found),
 			paths
 		},
 		statistics: {
@@ -68,8 +86,8 @@ export const actions: Actions = {
 	save: async (event) => {
 		const { link: found } = requireLink(event, 'editor');
 		const values = readLinkForm(await event.request.formData());
-		const failure = saveLink(found.domainId, found.id, values);
-		if (failure) return fail(400, { ...failure, values });
+		const failure = await saveLink(found.domainId, { linkId: found.id }, values);
+		if (failure) return fail(failure.status ?? 400, { message: failure.message });
 	},
 	delete: (event) => {
 		const { org, link: found } = requireLink(event, 'editor');

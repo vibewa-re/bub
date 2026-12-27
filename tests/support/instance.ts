@@ -19,6 +19,8 @@ const ADDRESS_HEADER = 'x-test-address';
 const BROWSER =
 	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
 
+const randomAddress = () => `10.${[...randomBytes(3)].join('.')}`;
+
 export type Reply = { status: number; location: string | null; body: string };
 
 /** A browser without JavaScript: it keeps cookies and submits forms. */
@@ -75,7 +77,7 @@ export class Visitor {
 			redirect: 'manual',
 			headers: {
 				accept: 'text/html',
-				[ADDRESS_HEADER]: this.#address ?? `10.${[...randomBytes(3)].join('.')}`,
+				[ADDRESS_HEADER]: this.#address ?? randomAddress(),
 				cookie: [...this.#cookies].map(([name, value]) => `${name}=${value}`).join('; '),
 				...init.headers
 			}
@@ -106,9 +108,12 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	const dnsRecords: Records = { txt: {}, cname: {}, ns: {}, here: [], outdated: {} };
 	const writeDns = () => writeFile(dnsFile, JSON.stringify(dnsRecords));
 	await writeDns();
-	const dnsStub = pathToFileURL(path.resolve('tests/support/dns.ts')).href;
+	const stubs = ['dns', 'gravatar'].flatMap((name) => [
+		'--import',
+		pathToFileURL(path.resolve(`tests/support/${name}.ts`)).href
+	]);
 
-	const server = spawn(process.execPath, ['--import', dnsStub, 'build'], {
+	const server = spawn(process.execPath, [...stubs, 'build'], {
 		env: productionEnvironment({
 			DATABASE_URL: file,
 			TEST_DNS_FILE: dnsFile,
@@ -185,23 +190,31 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 				method = 'GET',
 				referrer,
 				userAgent = BROWSER,
-				headers
+				headers,
+				form
 			}: {
 				method?: string;
 				referrer?: string;
 				userAgent?: string | null;
 				headers?: Record<string, string>;
+				/** Sent the way a browser submits a form on the page it is on. */
+				form?: Record<string, string>;
 			} = {}
 		): Promise<{ status: number; headers: IncomingHttpHeaders; body: string }> {
 			const sent = request(`${origin}${target}`, {
-				method,
+				method: form ? 'POST' : method,
 				headers: {
 					host,
+					[ADDRESS_HEADER]: randomAddress(),
+					...(form && {
+						origin: `https://${host}`,
+						'content-type': 'application/x-www-form-urlencoded'
+					}),
 					...(referrer && { referer: referrer }),
 					...(userAgent !== null && { 'user-agent': userAgent }),
 					...headers
 				}
-			}).end();
+			}).end(form && new URLSearchParams(form).toString());
 			const [response] = (await once(sent, 'response')) as [IncomingMessage];
 			let body = '';
 			for await (const chunk of response) body += String(chunk);

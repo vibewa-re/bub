@@ -5,13 +5,13 @@
 	import { page } from '$app/state';
 	import { siteIconUrl } from '#lib/site-icons.ts';
 
-	let { url }: { url: string } = $props();
+	let { url, phones = false }: { url: string; phones?: boolean } = $props();
 
-	// Phones have no room to spare for icons, so they don't load them either.
+	// Rows on phones have no room to spare for icons, so they don't load them either.
 	const wide = new MediaQuery('width >= 40rem', false);
 
 	let source = $derived(page.data.siteIcons ?? 'none');
-	let src = $derived(wide.current ? siteIconUrl(url, source) : undefined);
+	let src = $derived(wide.current || phones ? siteIconUrl(url, source) : undefined);
 </script>
 
 <!-- Most icons are drawn for light browser tabs, so dark ones would vanish on black. -->
@@ -20,7 +20,10 @@
 		{#snippet child({ props })}
 			<span
 				{...props}
-				class="grid size-10 max-sm:hidden flex-none place-items-center rounded-lg border border-line bg-black text-faded data-[status=loaded]:bg-ink"
+				class={[
+					'grid size-10 flex-none place-items-center rounded-lg border border-line bg-black text-faded data-[status=loaded]:bg-ink',
+					!phones && 'max-sm:hidden'
+				]}
 				aria-hidden="true"
 			>
 				{#if src}

@@ -167,6 +167,18 @@ Names ending in `.localhost` need neither record.
 
 For each click, bub stores the time, the path, the site it came from and the browser's user agent, but no IP address. It keeps them until the link is deleted, unless an administrator sets a limit under Instance settings. Older clicks are then deleted automatically, within an hour after a day (in UTC) gets too old, and no longer count towards the totals.
 
+## Links
+
+Each link has options for when and for whom it works:
+
+- **Password**: visitors enter it on a small page, and a cookie saves them from doing so again for 30 days. A new password locks everyone out again. bub only stores a hash, so nobody can look the password up later.
+- **Use limit**: the link stops working after that many clicks. Bots, such as the ones that make previews in chats, are still redirected but don't use it up.
+- **Start date** and **expiration**: the link only works in between.
+- **Expiration URL**: where visitors go once the link has expired or is used up. It is set together with the expiration or the use limit.
+- **Search indexing**: search engines may list the link.
+
+Otherwise, while a link doesn't work, its address answers like one without a link, with the page chosen for the domain.
+
 ## Email
 
 Email is optional and set up by an administrator under Instance settings, through an SMTP server, [Resend](https://resend.com) or Amazon SES. New settings take effect once the administrator enters a code that was sent through them. The credentials are stored encrypted with `BETTER_AUTH_SECRET`, so changing that secret means setting email up again. Sending through Amazon SES hasn't been tried with a real AWS account yet, so please [report](https://github.com/vibewa-re/bub/issues) any problems with it.
@@ -185,7 +197,7 @@ People can also add passkeys, to log in with a fingerprint, face, screen lock or
 
 ## Avatars
 
-The user menu shows people's initial. An administrator can turn on profile pictures from [Gravatar](https://gravatar.com) under Instance settings. Each person's browser then asks gravatar.com for their picture with a hash of their email address, so Gravatar can tell who uses bub and when. People without a Gravatar keep their initial.
+The user menu and the links people created show their initial. An administrator can turn on profile pictures from [Gravatar](https://gravatar.com) under Instance settings. bub then asks gravatar.com for them with a hash of each person's email address, keeps them for an hour and serves them itself. Browsers never contact Gravatar or see the hashes. People without a Gravatar keep their initial.
 
 ## Site icons
 

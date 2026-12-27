@@ -13,8 +13,12 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import CopyButton from '#lib/components/CopyButton.svelte';
 	import EditLinkDialog from '#lib/components/EditLinkDialog.svelte';
+	import LinkOptionIcons from '#lib/components/LinkOptionIcons.svelte';
 	import SiteIcon from '#lib/components/SiteIcon.svelte';
+	import UserAvatar from '#lib/components/UserAvatar.svelte';
+	import { isOver, type Creator, type LinkOptions, type LinkState } from '#lib/link-options.ts';
 	import { shortUrl } from '#lib/short-url.ts';
+	import { shortenUrl } from '#lib/web-url.ts';
 
 	let {
 		link,
@@ -26,10 +30,12 @@
 			hostname: string;
 			paths: string[];
 			destination: string;
-			indexable: boolean;
 			clicks: number;
 			createdAt: Date;
-		};
+			/** Who made it, unless that isn't known. */
+			creator: Creator | null;
+			state: LinkState;
+		} & LinkOptions;
 		org: string;
 		canEdit: boolean;
 	} = $props();
@@ -42,6 +48,11 @@
 	let aliases = $derived(link.paths.length - 1);
 
 	const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
+	const exact = new Intl.DateTimeFormat('en', {
+		dateStyle: 'medium',
+		timeStyle: 'long',
+		timeZone: 'UTC'
+	});
 </script>
 
 <!-- The name's link covers the whole row. What else can be clicked lies on top of it. -->
@@ -53,7 +64,10 @@
 		<div class="flex items-center gap-1">
 			<!-- Without enough room, the domain gets cut off first, because the path tells links apart. -->
 			<a
-				class="flex min-w-0 font-semibold no-underline after:absolute after:inset-0 hover:underline"
+				class={[
+					'flex min-w-0 font-semibold after:absolute after:inset-0',
+					isOver(link.state) ? 'text-faded line-through' : 'no-underline hover:underline'
+				]}
 				href={address}
 				title={name}
 			>
@@ -70,21 +84,51 @@
 					label={name}
 				/>
 			</span>
+			<span class="relative flex flex-none items-center gap-1.5 max-md:hidden">
+				<LinkOptionIcons {link} />
+			</span>
 		</div>
-		<div class="flex items-center gap-1.5 text-sm text-faded">
-			<CornerDownRight class="size-3.5 flex-none" />
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- leads to another site -->
-			<a
-				class="relative truncate no-underline hover:text-ink hover:underline"
-				href={link.destination}
-				title={link.destination}
-				target="_blank"
-				rel="external noreferrer"
-			>
-				{link.destination.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}
-			</a>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			<span class="flex-none max-md:hidden">· {date.format(link.createdAt)}</span>
+		<!-- Phones have no room for all of it on one line. -->
+		<div class="flex gap-x-1.5 text-sm text-faded max-md:flex-col">
+			<span class="flex min-w-0 items-center gap-1.5">
+				<CornerDownRight class="size-3.5 flex-none" />
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- leads to another site -->
+				<a
+					class="relative truncate no-underline hover:text-ink hover:underline"
+					href={link.destination}
+					title={link.destination}
+					target="_blank"
+					rel="external noreferrer"
+				>
+					{shortenUrl(link.destination)}
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			</span>
+			<span class="flex min-w-0 items-center gap-x-1 md:gap-x-1.5 md:max-w-1/2 md:flex-none">
+				<span class="max-md:hidden">·</span>
+				{#if link.creator}
+					<UserAvatar
+						class="size-4 text-[0.6rem]"
+						name={link.creator.name}
+						src={link.creator.avatar}
+					/>
+					<span class="truncate" title="Created by {link.creator.name}">
+						<span class="sr-only">Created by</span>
+						{link.creator.name}
+					</span>
+					<span>·</span>
+				{/if}
+				<time
+					class="flex-none"
+					datetime={link.createdAt.toISOString()}
+					title="Created {exact.format(link.createdAt)}"
+				>
+					{date.format(link.createdAt)}
+				</time>
+			</span>
+			<span class="relative flex items-center gap-1.5 pt-1 empty:hidden md:hidden">
+				<LinkOptionIcons {link} />
+			</span>
 		</div>
 	</div>
 	<div class="relative flex flex-none items-center gap-1.5">

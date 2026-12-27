@@ -2,6 +2,7 @@
 	import { refreshAll } from '$app/navigation';
 	import Drawer from '#lib/components/Drawer.svelte';
 	import LinkForm from '#lib/components/LinkForm.svelte';
+	import type { LinkOptions } from '#lib/link-options.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
 
 	let {
@@ -12,7 +13,7 @@
 		open?: boolean;
 		/** The page of the link, which has the action that saves it. */
 		address: string;
-		link: { hostname: string; destination: string; indexable: boolean; paths: string[] };
+		link: { hostname: string; destination: string; paths: string[] } & LinkOptions;
 	} = $props();
 </script>
 

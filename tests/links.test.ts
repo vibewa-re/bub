@@ -442,7 +442,7 @@ describe('click statistics', () => {
 		expect((await chartOf(link)).highest).toBe(1);
 		const { body } = await owner.get('/o/market');
 		const listed = body.split('<li').find((item) => item.includes(link));
-		expect(listed).toContain('title="1 click"');
+		expect(listed).toMatch(/>\s*1\s*<span class="sr-only">click<\/span>/);
 		const kept = bub.db.prepare('SELECT count(*) FROM click WHERE link_id = ? AND bot = 1').pluck();
 		expect(kept.get(link.split('/').pop())).toBe(bots.length);
 	});

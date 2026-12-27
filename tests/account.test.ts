@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import {
 	emailOf,
@@ -32,10 +31,11 @@ describe('changing your name', () => {
 	});
 });
 
-test('nothing refers to Gravatar until an administrator turns it on', async () => {
+test('there are no profile pictures until an administrator turns it on', async () => {
 	const root = (await login('Root', PASSWORD))!;
 	const visitor = await bub.signUp('Gravy');
-	const hash = createHash('sha256').update(emailOf('Gravy')).digest('hex');
+	const pictured = await bub.signUp('Pictured');
+	const avatar = (name: string) => `/avatar/${bub.userId(name)}`;
 	const set = (fields: Record<string, string>) =>
 		root.submit('/admin?/save', {
 			signupMode: 'open',
@@ -48,11 +48,26 @@ test('nothing refers to Gravatar until an administrator turns it on', async () =
 		return replies.join();
 	};
 
-	expect(await pages()).not.toMatch(new RegExp(`gravatar|${hash}`, 'i'));
+	expect(await pages()).not.toMatch(/gravatar|\/avatar\//i);
+	expect((await visitor.get(avatar('Pictured'))).status).toBe(404);
 	expect((await set({ showGravatars: 'on' })).status).toBe(200);
-	expect((await visitor.get('/o')).body).toContain(`src="https://gravatar.com/avatar/${hash}`);
+
+	const shown = await pages();
+	expect(shown).toContain(`src="${avatar('Gravy')}"`);
+	// Neither Gravatar nor the hash it needs, which would give away the email address.
+	expect(shown).not.toMatch(/gravatar|[\da-f]{64}/i);
+	expect(await visitor.get(avatar('Pictured'))).toMatchObject({ status: 200, body: 'a picture' });
+	expect((await pictured.get(avatar('Gravy'))).status).toBe(404);
+	expect((await visitor.get('/avatar/nobody')).status).toBe(404);
+	for (const name of ['Odd', 'Unlucky']) {
+		await bub.signUp(name);
+		expect((await visitor.get(avatar(name))).status, name).toBe(404);
+	}
+	expect(await bub.visitor().get(avatar('Pictured'))).toMatchObject({ location: '/login' });
+
 	expect((await set({})).status).toBe(200);
-	expect(await pages()).not.toMatch(new RegExp(`gravatar|${hash}`, 'i'));
+	expect(await pages()).not.toMatch(/gravatar|\/avatar\//i);
+	expect((await visitor.get(avatar('Pictured'))).status).toBe(404);
 });
 
 describe('changing your email address without email set up', () => {

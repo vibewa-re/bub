@@ -7,11 +7,12 @@
 	import X from '@lucide/svelte/icons/x';
 	import { tick, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import { Avatar, BitsConfig, Dialog, DropdownMenu } from 'bits-ui';
+	import { BitsConfig, Dialog, DropdownMenu, Tooltip } from 'bits-ui';
 	import { onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import Toaster from '#lib/components/Toaster.svelte';
+	import UserAvatar from '#lib/components/UserAvatar.svelte';
 
 	let { top, nav, children }: { top?: Snippet; nav?: Snippet; children: Snippet } = $props();
 
@@ -112,24 +113,7 @@
 					class="ml-auto grid size-9 flex-none rounded-full ring-blue-bright hover:ring-3 data-[state=open]:ring-3"
 					aria-label="Open user menu"
 				>
-					<Avatar.Root>
-						{#snippet child({ props })}
-							<span
-								{...props}
-								class="grid size-full place-items-center overflow-hidden rounded-full bg-white leading-none font-bold text-blue"
-							>
-								<Avatar.Image
-									class="size-full object-cover"
-									src={account?.avatar}
-									alt=""
-									referrerpolicy="no-referrer"
-								/>
-								<Avatar.Fallback>
-									{[...(account?.name ?? '')][0]?.toUpperCase()}
-								</Avatar.Fallback>
-							</span>
-						{/snippet}
-					</Avatar.Root>
+					<UserAvatar class="size-full" name={account?.name ?? ''} src={account?.avatar} />
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>
 					<DropdownMenu.Content
@@ -165,7 +149,7 @@
 
 		<div class="card bg-surface">
 			<main class="mx-auto max-w-5xl">
-				{@render children()}
+				<Tooltip.Provider delayDuration={200}>{@render children()}</Tooltip.Provider>
 			</main>
 		</div>
 		<Toaster />

@@ -8,7 +8,8 @@
 		options,
 		value = $bindable(),
 		label,
-		onValueChange
+		onValueChange,
+		class: look = 'input flex items-center justify-between gap-2 text-left'
 	}: {
 		name: string;
 		options: { value: Value; label: string }[];
@@ -16,6 +17,8 @@
 		/** Only needed outside a `<label>`. */
 		label?: string;
 		onValueChange?: () => void;
+		/** Replaces the look of a field, where it is a part of something else. */
+		class?: string;
 	} = $props();
 
 	let selected = $derived(options.find((option) => option.value === value)?.label);
@@ -28,10 +31,7 @@
 	bind:value={() => value, (chosen) => (value = chosen)}
 	{onValueChange}
 >
-	<Select.Trigger
-		class="input flex items-center justify-between gap-2 text-left"
-		aria-label={label && `${label}: ${selected}`}
-	>
+	<Select.Trigger class={look} aria-label={label && `${label}: ${selected}`}>
 		<span class="truncate">{selected}</span>
 		<ChevronDown class="size-5 flex-none text-faded" />
 	</Select.Trigger>

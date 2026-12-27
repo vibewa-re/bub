@@ -5,12 +5,15 @@
 
 	let {
 		title,
+		narrow = false,
 		open = $bindable(false),
 		onOpenChange,
 		trigger,
 		children
 	}: {
 		title: string;
+		/** For a few fields, and to leave some of a dialog below it visible. */
+		narrow?: boolean;
 		open?: boolean;
 		onOpenChange?: (open: boolean) => void;
 		trigger?: Snippet<[Record<string, unknown>]>;
@@ -47,7 +50,8 @@
 					{...props}
 					class={[
 						'panel fixed z-10 flex flex-col border-line bg-surface text-ink shadow-2xl outline-none',
-						start !== null && 'dragging'
+						start !== null && 'dragging',
+						narrow && 'narrow'
 					]}
 					style:translate={dragged ? `0 ${dragged}px` : undefined}
 				>
@@ -120,6 +124,10 @@
 			padding: 0;
 			border-width: 1px;
 			border-radius: 0.75rem;
+		}
+
+		.panel.narrow {
+			width: 25rem;
 		}
 
 		.grip {
