@@ -1,10 +1,19 @@
 import { ORIGIN } from '$app/env/private';
 import type { RequestEvent } from '@sveltejs/kit';
 import { and, eq, isNotNull } from 'drizzle-orm';
+import { isOver } from '#lib/link-options.ts';
 import { recordClick } from '#lib/server/clicks.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, link, linkPath } from '#lib/server/db/schema.ts';
-import { trimSlashes } from '#lib/server/links.ts';
+import { text } from '#lib/server/form.ts';
+import {
+	isUnlocked,
+	passwordPage,
+	tryPassword,
+	unlockCookie,
+	unlockCookieName
+} from '#lib/server/link-password.ts';
+import { linkState, trimSlashes } from '#lib/server/links.ts';
 import { answerProbe, PROBE_PATH } from '#lib/server/reach.ts';
 
 export const appHostname = new URL(ORIGIN).hostname;
@@ -17,7 +26,7 @@ export function requestHostname(request: Request): string {
 	return (request.headers.get('host') ?? '').replace(/:\d+$/, '').toLowerCase();
 }
 
-export function serveShortDomain(event: RequestEvent, hostname: string): Response {
+export async function serveShortDomain(event: RequestEvent, hostname: string): Promise<Response> {
 	if (event.url.pathname === PROBE_PATH) return answerProbe();
 	if (event.url.pathname === CERTIFICATE_PATH) {
 		const allowed = mayHaveCertificate(event.url.searchParams.get('domain') ?? '');
@@ -27,21 +36,8 @@ export function serveShortDomain(event: RequestEvent, hostname: string): Respons
 	if (!site) return page(defaultNotFound);
 
 	const path = readPath(event.url.pathname);
-	const target =
-		path === null
-			? undefined
-			: db
-					.select({ id: link.id, destination: link.destination, indexable: link.indexable })
-					.from(linkPath)
-					.innerJoin(link, eq(link.id, linkPath.linkId))
-					.where(and(eq(linkPath.domainId, site.id), eq(linkPath.path, path)))
-					.get();
-
-	if (path === null || !target) {
-		if (site.notFoundMode === 'html') return page(site.notFoundHtml);
-		if (site.notFoundMode === 'cloak') return page(cloak(site.notFoundUrl));
-		return page(defaultNotFound);
-	}
+	const target = path === null ? undefined : findLink(site.id, path);
+	if (path === null || !target) return notFound(site);
 
 	// The browser is only guessing that someone will click. Refused, it asks again if they do,
 	// so the click is counted then.
@@ -49,15 +45,100 @@ export function serveShortDomain(event: RequestEvent, hostname: string): Respons
 		return new Response(null, { status: 503, headers: { 'cache-control': 'no-store' } });
 	}
 
-	if (event.request.method === 'GET') recordClick(target.id, path, event.request.headers);
+	const closed = answerIfClosed(site, target);
+	if (closed) return closed;
 
+	const { password } = target;
+	if (password !== null) {
+		const link = { id: target.id, password };
+		if (!isUnlocked(link, event.cookies.get(unlockCookieName(link)))) {
+			return event.request.method === 'POST'
+				? unlock(event, site, path, link)
+				: page(passwordPage(event.request.headers.get('referer') ?? ''), 200);
+		}
+	}
+
+	if (event.request.method === 'GET') recordClick(target.id, path, event.request.headers);
+	return redirectTo(target);
+}
+
+/** Checks the password from the form, and leads on to the destination if it is right. */
+async function unlock(
+	event: RequestEvent,
+	site: Site,
+	path: string,
+	link: { id: string; password: string }
+): Promise<Response> {
+	const data = await event.request.formData().catch(() => new FormData());
+	// Without the form in between, the browser would have said where the visitor came from.
+	const referrer = text(data, 'referrer').slice(0, 2048);
+
+	const outcome = await tryPassword(link, text(data, 'password'), event.getClientAddress());
+	if (outcome === 'wrong') {
+		return page(passwordPage(referrer, 'That password is wrong. Try again.'), 403);
+	}
+	if (outcome === 'too many') {
+		const problem = 'Too many attempts. Wait a minute and try again.';
+		return page(passwordPage(referrer, problem), 429);
+	}
+
+	// Checking takes a moment, in which someone else may have used the link for the last time.
+	const target = findLink(site.id, path);
+	if (target?.id !== link.id) return notFound(site);
+	const closed = answerIfClosed(site, target);
+	if (closed) return closed;
+
+	recordClick(target.id, path, event.request.headers, referrer || null);
+	const response = redirectTo(target);
+	response.headers.set('set-cookie', unlockCookie(link));
+	return response;
+}
+
+function findLink(domainId: string, path: string) {
+	return db
+		.select({
+			id: link.id,
+			destination: link.destination,
+			indexable: link.indexable,
+			password: link.password,
+			maxUses: link.maxUses,
+			uses: link.uses,
+			startsAt: link.startsAt,
+			expiresAt: link.expiresAt,
+			expiredUrl: link.expiredUrl
+		})
+		.from(linkPath)
+		.innerJoin(link, eq(link.id, linkPath.linkId))
+		.where(and(eq(linkPath.domainId, domainId), eq(linkPath.path, path)))
+		.get();
+}
+
+/** What visitors get while a link's options say that it doesn't work, or null when it does. */
+function answerIfClosed(site: Site, link: NonNullable<ReturnType<typeof findLink>>) {
+	const state = linkState(link);
+	if (state === 'active') return null;
+	return isOver(state) && link.expiredUrl
+		? redirectTo({ destination: link.expiredUrl, indexable: false })
+		: notFound(site);
+}
+
+function redirectTo({ destination, indexable }: { destination: string; indexable: boolean }) {
 	return new Response(null, {
 		status: 302,
 		headers: {
-			location: target.destination,
-			'x-robots-tag': target.indexable ? 'all' : 'noindex'
+			location: destination,
+			'cache-control': 'no-store',
+			'x-robots-tag': indexable ? 'all' : 'noindex'
 		}
 	});
+}
+
+type Site = NonNullable<ReturnType<typeof findSite>>;
+
+function notFound(site: Site): Response {
+	if (site.notFoundMode === 'html') return page(site.notFoundHtml);
+	if (site.notFoundMode === 'cloak') return page(cloak(site.notFoundUrl));
+	return page(defaultNotFound);
 }
 
 function findSite(hostname: string) {
@@ -81,10 +162,15 @@ function readPath(pathname: string): string | null {
 	}
 }
 
-function page(html: string): Response {
+function page(html: string, status = 404): Response {
 	return new Response(html, {
-		status: 404,
-		headers: { 'content-type': 'text/html; charset=utf-8', 'x-robots-tag': 'noindex' }
+		status,
+		headers: {
+			'content-type': 'text/html; charset=utf-8',
+			// A link may start working at this address any moment.
+			'cache-control': 'no-store',
+			'x-robots-tag': 'noindex'
+		}
 	});
 }
 

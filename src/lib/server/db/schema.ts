@@ -8,7 +8,7 @@ import {
 	uniqueIndex
 } from 'drizzle-orm/sqlite-core';
 import { siteIconSources } from '../../site-icons';
-import { organization } from './auth.schema';
+import { organization, user } from './auth.schema';
 
 export * from './auth.schema';
 
@@ -80,6 +80,18 @@ export const link = sqliteTable(
 			.references(() => domain.id, { onDelete: 'cascade' }),
 		destination: text('destination').notNull(),
 		indexable: integer('indexable', { mode: 'boolean' }).notNull().default(false),
+		/** Hashed. Null means everyone can open the link. */
+		password: text('password'),
+		/** After how many uses the link stops working. Null means never. */
+		maxUses: integer('max_uses'),
+		/** Uses since the limit was turned on. Clicks can't tell, because old ones may be deleted. */
+		uses: integer('uses').notNull().default(0),
+		startsAt: integer('starts_at', { mode: 'timestamp_ms' }),
+		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+		/** Where visitors go once the link expired or is used up. Null means to the domain's page. */
+		expiredUrl: text('expired_url'),
+		/** Null for links from before this was recorded, and once the account is deleted. */
+		createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
 		createdAt: createdAt()
 	},
 	(table) => [index('link_domain_idx').on(table.domainId)]

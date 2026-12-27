@@ -170,7 +170,6 @@
 		domains={data.domains}
 		initial={{
 			destination: '',
-			indexable: false,
 			paths: [],
 			domain: data.domains.find(({ hostname }) => hostname === data.hostname)?.id
 		}}

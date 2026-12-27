@@ -243,6 +243,41 @@
 		@apply w-full min-w-0 rounded-lg border border-field-line bg-field px-3.5 py-3 font-normal text-ink;
 	}
 
+	/* Two fields in one box, for the two halves of an address. */
+	.joined {
+		@apply grid grid-cols-2 overflow-hidden rounded-lg border border-field-line bg-field has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-blue-bright sm:grid-cols-[2fr_3fr];
+
+		.part {
+			@apply w-full min-w-0 px-3.5 py-3 outline-none;
+		}
+
+		.part:first-child {
+			@apply border-r border-field-line;
+		}
+
+		button.part {
+			@apply hover:bg-white/5 focus-visible:bg-white/10;
+		}
+	}
+
+	/* Opens an option. The colour of its icon tells whether that is on. */
+	.chip {
+		@apply inline-flex items-center gap-1.5 rounded-full border border-field-line px-3 py-1.5 text-sm font-medium hover:bg-white/10;
+
+		svg {
+			@apply size-4 flex-none text-faded;
+		}
+
+		&.on svg {
+			@apply text-blue-soft;
+		}
+	}
+
+	/* A day in a calendar. */
+	.day {
+		@apply grid h-9 w-full cursor-pointer place-items-center rounded-lg tabular-nums hover:bg-white/10 data-today:font-bold data-today:text-blue-soft data-selected:bg-blue-bright data-selected:text-white data-outside-month:pointer-events-none data-outside-month:opacity-35;
+	}
+
 	.choice {
 		@apply flex cursor-pointer items-start gap-2.5;
 	}

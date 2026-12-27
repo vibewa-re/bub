@@ -1,5 +1,6 @@
 import type { Handle, ResolveOptions, ServerInit } from '@sveltejs/kit/hooks';
-import { building } from '$app/env';
+import { building, dev } from '$app/env';
+import { ORIGIN } from '$app/env/private';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { CLIENT_IP_HEADER, currentAuth } from '#lib/server/auth.ts';
@@ -19,11 +20,27 @@ export const init: ServerInit = () => {
 	scheduleClickDeletion();
 };
 
+/**
+ * Whether another site may have sent this form with the visitor's cookies. JSON is safe, because
+ * browsers don't send that to other sites without asking them first. Replaces SvelteKit's own check, which can't
+ * tell bub's domain from the short ones.
+ */
+function isForgeable({ method, headers }: Request): boolean {
+	if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return false;
+	if (headers.get('origin') === ORIGIN) return false;
+	const type = headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
+	return type !== 'application/json';
+}
+
 export const handle: Handle = async ({ event, resolve }) => {
 	if (building) return resolve(event);
 
 	const hostname = requestHostname(event.request);
 	if (hostname !== appHostname) return serveShortDomain(event, hostname);
+
+	if (!dev && isForgeable(event.request)) {
+		return new Response('Cross-site form submissions are forbidden', { status: 403 });
+	}
 
 	event.request.headers.set(CLIENT_IP_HEADER, event.getClientAddress());
 

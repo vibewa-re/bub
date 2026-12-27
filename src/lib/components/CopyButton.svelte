@@ -2,6 +2,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 	import { onMount } from 'svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	let { value, label, icon = false }: { value: string; label: string; icon?: boolean } = $props();
 
@@ -23,8 +24,9 @@
 	}
 </script>
 
-{#if available}
+{#snippet button(props: Record<string, unknown>)}
 	<button
+		{...props}
 		class={icon ? 'icon -my-1 size-7 text-faded hover:text-ink' : 'text-button min-w-14 text-left'}
 		type="button"
 		aria-label="{copied ? 'Copied' : 'Copy'} {label}"
@@ -36,4 +38,10 @@
 			{copied ? 'Copied' : 'Copy'}
 		{/if}
 	</button>
+{/snippet}
+
+{#if available && icon}
+	<Tooltip text={copied ? 'Copied' : 'Copy short link'} stay trigger={button} />
+{:else if available}
+	{@render button({})}
 {/if}

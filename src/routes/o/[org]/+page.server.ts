@@ -13,7 +13,8 @@ import {
 } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
-import { clickCount, domain, link, linkPath } from '#lib/server/db/schema.ts';
+import { clickCount, domain, link, linkPath, user } from '#lib/server/db/schema.ts';
+import { creatorColumns, creatorOf, linkOptions, linkState } from '#lib/server/links.ts';
 import { paginate } from '#lib/server/paging.ts';
 import type { PageServerLoad } from './$types';
 
@@ -40,12 +41,14 @@ export const load: PageServerLoad = (event) => {
 			id: link.id,
 			hostname: domain.hostname,
 			destination: link.destination,
-			indexable: link.indexable,
+			...linkOptions,
+			...creatorColumns,
 			createdAt: link.createdAt,
 			clicks: sql<number>`(select coalesce(sum(${clickCount.clicks}), 0) from ${clickCount} where ${eq(clickCount.linkId, link.id)})`
 		})
 		.from(link)
 		.innerJoin(domain, eq(domain.id, link.domainId))
+		.leftJoin(user, eq(user.id, link.createdBy))
 		.where(found)
 		.orderBy(desc(link.createdAt), desc(link.id))
 		.limit(paging.limit)
@@ -66,8 +69,10 @@ export const load: PageServerLoad = (event) => {
 			.all(),
 		({ linkId }) => linkId
 	);
-	const links = rows.map((row) => ({
+	const links = rows.map(({ creatorName, creatorEmail, ...row }) => ({
 		...row,
+		creator: creatorOf({ creatorName, creatorEmail }),
+		state: linkState(row),
 		/** The main path comes first, then the aliases. */
 		paths: paths.get(row.id)?.map(({ path }) => path) ?? ['']
 	}));

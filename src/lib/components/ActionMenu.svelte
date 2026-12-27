@@ -4,6 +4,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { DropdownMenu } from 'bits-ui';
 	import Drawer from '#lib/components/Drawer.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 
 	type Action = { icon: Component; label: string; danger?: boolean; run: () => void };
 
@@ -38,12 +39,17 @@
 	</Drawer>
 {:else}
 	<DropdownMenu.Root bind:open>
-		<DropdownMenu.Trigger
-			class="icon -mr-2 text-faded hover:text-ink data-[state=open]:bg-white/10 data-[state=open]:text-ink"
-			aria-label={label}
-		>
-			<EllipsisVertical class="size-5" />
-		</DropdownMenu.Trigger>
+		<Tooltip text="More actions">
+			{#snippet trigger(props)}
+				<DropdownMenu.Trigger
+					{...props}
+					class="icon -mr-2 text-faded hover:text-ink data-[state=open]:bg-white/10 data-[state=open]:text-ink"
+					aria-label={label}
+				>
+					<EllipsisVertical class="size-5" />
+				</DropdownMenu.Trigger>
+			{/snippet}
+		</Tooltip>
 		<DropdownMenu.Portal>
 			<DropdownMenu.Content class="menu w-44" align="end" sideOffset={4} preventScroll={false}>
 				{#each actions as { icon: Icon, label, danger, run } (label)}

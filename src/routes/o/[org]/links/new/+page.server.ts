@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { and, asc, eq, isNotNull } from 'drizzle-orm';
-import { requireMember } from '#lib/server/access.ts';
+import { requireMember, requireUser } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
@@ -23,7 +23,13 @@ export const actions: Actions = {
 	default: async (event) => {
 		const org = requireMember(event, 'editor');
 		const data = await event.request.formData();
-		const values = { ...readLinkForm(data), domain: text(data, 'domain') };
+		const link = readLinkForm(data);
+		const values = {
+			destination: link.destination,
+			indexable: link.indexable,
+			paths: link.paths,
+			domain: text(data, 'domain')
+		};
 
 		const owned = db
 			.select({ id: domain.id })
@@ -38,7 +44,7 @@ export const actions: Actions = {
 			.get();
 		if (!owned) return fail(400, { message: 'Choose a domain.', values });
 
-		const error = saveLink(owned.id, null, values);
+		const error = await saveLink(owned.id, { userId: requireUser(event.locals).id }, link);
 		if (error) return fail(400, { ...error, values });
 
 		redirect(303, `/o/${org.slug}`);
