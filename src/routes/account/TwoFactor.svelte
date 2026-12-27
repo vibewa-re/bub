@@ -54,7 +54,7 @@
 	});
 </script>
 
-<section class="mt-12 grid max-w-xl gap-5">
+<section class="mt-8 grid max-w-xl gap-3">
 	<h2>Two-factor authentication</h2>
 	{#if on}
 		<p>
@@ -65,7 +65,7 @@
 				{recoveryCodesLeft === 1 ? 'recovery code' : 'recovery codes'} left.
 			</strong>
 		</p>
-		<div class="flex flex-wrap items-center gap-x-6 gap-y-4">
+		<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
 			<button
 				class="button"
 				onclick={() => start({ title: 'New recovery codes', action: '?/replaceRecoveryCodes' })}
@@ -112,7 +112,7 @@
 <!-- Outside of the section, which changes as soon as two-factor authentication is on. -->
 <Drawer {title} bind:open>
 	{#if answer.recoveryCodes}
-		<div class="grid gap-5">
+		<div class="grid gap-3">
 			<p>
 				Two-factor authentication is on. Save these recovery codes somewhere other than your phone,
 				because bub won't show them again. Each one logs you in once if you lose your authenticator
@@ -121,7 +121,7 @@
 			<ul class="grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg bg-muted p-4 font-mono">
 				{#each answer.recoveryCodes as code (code)}<li>{code}</li>{/each}
 			</ul>
-			<div class="flex flex-wrap items-center gap-x-6 gap-y-4">
+			<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
 				<CopyButton value={codes} label="recovery codes" />
 				<a
 					href="data:text/plain,{encodeURIComponent(`${codes}\n`)}"

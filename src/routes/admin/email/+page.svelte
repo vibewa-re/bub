@@ -49,7 +49,7 @@
 	{/if}
 
 	{#if data.sentTo}
-		<section class="mt-8 grid max-w-xl gap-5">
+		<section class="mt-8 grid max-w-xl gap-3">
 			<h2>Enter the code</h2>
 			<p>
 				We sent a code to {data.sentTo}. The new settings take effect once you enter it.
@@ -75,7 +75,7 @@
 	{/if}
 
 	<form
-		class="form mt-10 mb-12 max-w-xl"
+		class="form mt-6 mb-8 max-w-xl"
 		method="post"
 		action="?/test"
 		{@attach enhance(() => {

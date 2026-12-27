@@ -64,7 +64,7 @@
 
 {#snippet sidebar()}
 	{@render top?.()}
-	<nav class="grid gap-1">
+	<nav class="grid gap-0.5">
 		{#if nav}
 			{@render nav()}
 		{:else}
@@ -94,7 +94,7 @@
 								class="sidebar drawer fixed z-10 overflow-y-auto overscroll-contain bg-black text-white nav:hidden"
 							>
 								<div
-									class="flex h-(--header-height) items-center justify-between pt-(--safe-top) pl-3"
+									class="flex h-(--header-height) items-center justify-between pt-(--safe-top) pl-2.5"
 								>
 									<Dialog.Title class="wordmark">bub</Dialog.Title>
 									<Dialog.Close class="icon" aria-label="Close navigation">
@@ -107,27 +107,27 @@
 					</Dialog.Content>
 				</Dialog.Portal>
 			</Dialog.Root>
-			<a class="wordmark" href={resolve('/')}>bub</a>
+			<a class="wordmark tap" href={resolve('/')}>bub</a>
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
-					class="ml-auto grid size-9 flex-none rounded-full ring-blue-bright hover:ring-3 data-[state=open]:ring-3"
+					class="tap ml-auto grid size-8 flex-none rounded-full ring-blue-bright hover:ring-3 data-[state=open]:ring-3"
 					aria-label="Open user menu"
 				>
 					<UserAvatar class="size-full" name={account?.name ?? ''} src={account?.avatar} />
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Portal>
 					<DropdownMenu.Content
-						class="menu w-64"
+						class="menu w-60"
 						align="end"
 						sideOffset={8}
 						collisionPadding={8}
 						preventScroll={false}
 					>
-						<div class="grid px-3 py-1.5 wrap-anywhere">
+						<div class="grid px-2.5 py-1 leading-snug wrap-anywhere">
 							<strong class="font-semibold">{account?.name}</strong>
 							<small class="text-faded">{account?.email}</small>
 						</div>
-						<DropdownMenu.Separator class="my-2 border-t border-line" />
+						<DropdownMenu.Separator class="my-1 border-t border-line" />
 						<DropdownMenu.Item class="menu-link" child={accountItem} />
 						{#if page.data.isAdmin}<DropdownMenu.Item class="menu-link" child={adminItem} />{/if}
 						<DropdownMenu.Item
@@ -158,11 +158,11 @@
 
 <style>
 	.app {
-		--header-height: calc(3.5rem + var(--safe-top));
-		--edge: max(1.25rem, var(--safe-left), var(--safe-right));
-		--corner: 1.25rem;
+		--header-height: calc(3rem + var(--safe-top));
+		--edge: max(1rem, var(--safe-left), var(--safe-right));
+		--corner: 1rem;
 
-		grid-template: var(--header-height) 1fr / calc(15rem + var(--safe-left)) minmax(0, 1fr);
+		grid-template: var(--header-height) 1fr / calc(14rem + var(--safe-left)) minmax(0, 1fr);
 	}
 
 	header,
@@ -186,7 +186,7 @@
 	}
 
 	main {
-		padding: clamp(2rem, 5vw, 3.5rem) var(--gutter) max(3rem, var(--safe-bottom));
+		padding: clamp(1rem, 3vw, 2.25rem) var(--gutter) max(2rem, var(--safe-bottom));
 	}
 
 	/* The page scrolls under the header, so keep what gets focus clear of it. */
@@ -196,7 +196,7 @@
 
 	.drawer {
 		inset: 0 auto 0 0;
-		width: min(18rem + var(--safe-left), 100vw - 3rem);
+		width: min(16rem + var(--safe-left), 100vw - 3rem);
 	}
 
 	@media (prefers-reduced-motion: no-preference) {

@@ -92,7 +92,7 @@
 	</form>
 
 	<form
-		class="form mt-12 max-w-xl"
+		class="form mt-8 max-w-xl"
 		method="post"
 		action="?/icons"
 		{@attach saving('Site icons saved')}
@@ -111,7 +111,7 @@
 		<button class="button">Save</button>
 	</form>
 
-	<section class="form mt-12 max-w-xl">
+	<section class="form mt-8 max-w-xl">
 		<h2>Click history</h2>
 		<label class="field">
 			Keep clicks
@@ -139,7 +139,7 @@
 		{/if}
 	</section>
 
-	<section class="mt-12 grid gap-5">
+	<section class="mt-8 grid gap-3">
 		<h2>Email</h2>
 		{#if data.emailProvider}
 			<p>
@@ -159,7 +159,7 @@
 		{/if}
 	</section>
 
-	<section class="mt-12 grid gap-5">
+	<section class="mt-8 grid gap-3">
 		<h2>Administrators</h2>
 		<ul class="rows">
 			{#each data.admins as admin (admin.id)}

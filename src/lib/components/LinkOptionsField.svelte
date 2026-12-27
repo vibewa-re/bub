@@ -58,7 +58,7 @@
 
 <fieldset class="min-w-0">
 	<legend class="pb-1.5 font-medium">Options</legend>
-	<div class="flex flex-wrap gap-1.5">
+	<div class="flex flex-wrap gap-2">
 		<OptionDialog
 			icon={Lock}
 			label="Password"

@@ -9,7 +9,7 @@
 
 <Calendar.Root type="single" calendarLabel={label} weekdayFormat="short" fixedWeeks bind:value>
 	{#snippet children({ months, weekdays })}
-		<Calendar.Header class="mb-2 flex items-center justify-between">
+		<Calendar.Header class="mb-1 flex items-center justify-between">
 			<Calendar.PrevButton class="icon"><ChevronLeft /></Calendar.PrevButton>
 			<Calendar.Heading class="font-semibold" />
 			<Calendar.NextButton class="icon"><ChevronRight /></Calendar.NextButton>

@@ -37,7 +37,7 @@
 		<button class="button">Save</button>
 	</form>
 
-	<form class="form mt-12 max-w-xl" method="post" action="?/email" {@attach enhance()}>
+	<form class="form mt-8 max-w-xl" method="post" action="?/email" {@attach enhance()}>
 		<h2>Change email address</h2>
 		<p>Your address is <strong class="wrap-anywhere">{data.email}</strong>.</p>
 		<label class="field">
@@ -60,7 +60,7 @@
 		</p>
 	</form>
 
-	<form class="form mt-12 max-w-xl" method="post" action="?/password" {@attach enhance()}>
+	<form class="form mt-8 max-w-xl" method="post" action="?/password" {@attach enhance()}>
 		<h2>Change password</h2>
 		<!-- Tells password managers which saved login to update. -->
 		<input type="email" value={data.email} autocomplete="username" readonly hidden />
@@ -96,7 +96,7 @@
 
 	<Passkeys passkeys={data.passkeys} />
 
-	<section class="mt-12 grid max-w-xl gap-5">
+	<section class="mt-8 grid max-w-xl gap-3">
 		<h2>Delete account</h2>
 		{#if data.blockers.instance}
 			<p>

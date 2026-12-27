@@ -55,7 +55,7 @@
 	});
 </script>
 
-<section class="mt-12 grid max-w-xl gap-5">
+<section class="mt-8 grid max-w-xl gap-3">
 	<h2>Passkeys</h2>
 	<p>
 		Log in with your fingerprint, face or screen lock, or with a security key, instead of your

@@ -120,7 +120,7 @@
 <Pagination {...data.paging} noun="member" />
 
 {#if data.invitations.length > 0}
-	<section class="mt-12 grid gap-4">
+	<section class="mt-8 grid gap-4">
 		<h2>Pending invitations</h2>
 		<p>Each link works for 7 days, and only for its recipient.</p>
 		<ul class="rows">

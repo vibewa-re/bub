@@ -57,7 +57,7 @@
 
 <!-- The name's link covers the whole row. What else can be clicked lies on top of it. -->
 <li
-	class="relative flex items-center gap-3 border-b border-line px-3 py-3 leading-snug last:border-b-0 hover:bg-white/3 sm:px-4"
+	class="relative flex items-center gap-3 border-b border-line px-3 py-2 leading-snug last:border-b-0 hover:bg-white/3 sm:px-4"
 >
 	<SiteIcon url={link.destination} />
 	<div class="min-w-0 flex-1">
@@ -84,17 +84,18 @@
 					label={name}
 				/>
 			</span>
-			<span class="relative flex flex-none items-center gap-1.5 max-md:hidden">
+			<span class="relative flex flex-none items-center gap-2 max-md:hidden">
 				<LinkOptionIcons {link} />
 			</span>
 		</div>
 		<!-- Phones have no room for all of it on one line. -->
-		<div class="flex gap-x-1.5 text-sm text-faded max-md:flex-col">
-			<span class="flex min-w-0 items-center gap-1.5">
+		<div class="flex gap-x-1.5 text-sm text-faded max-md:flex-wrap">
+			<span class="flex min-w-0 items-center gap-1.5 max-md:w-full">
 				<CornerDownRight class="size-3.5 flex-none" />
+				<!-- Too thin for fingers, which open the link's page instead. The address is there too. -->
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- leads to another site -->
 				<a
-					class="relative truncate no-underline hover:text-ink hover:underline"
+					class="relative truncate no-underline pointer-coarse:pointer-events-none hover:text-ink hover:underline"
 					href={link.destination}
 					title={link.destination}
 					target="_blank"
@@ -126,7 +127,7 @@
 					{date.format(link.createdAt)}
 				</time>
 			</span>
-			<span class="relative flex items-center gap-1.5 pt-1 empty:hidden md:hidden">
+			<span class="relative flex items-center gap-2 empty:hidden md:hidden">
 				<LinkOptionIcons {link} />
 			</span>
 		</div>

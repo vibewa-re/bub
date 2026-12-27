@@ -37,16 +37,16 @@
 {#snippet button(props: Record<string, unknown>)}
 	<button
 		{...props}
-		class={['button quiet px-4', selected && 'ring-2 ring-blue-bright']}
+		class={['button quiet max-sm:order-1 max-sm:w-11', selected && 'ring-2 ring-blue-bright']}
 		aria-label={selected ? `Filter, showing ${selected}` : 'Filter'}
 	>
-		<Funnel />Filter
+		<Funnel /><span class="max-sm:sr-only">Filter</span>
 	</button>
 {/snippet}
 
 {#snippet option(label: string, hostname: string)}
 	<button
-		class="menu-link hover:bg-muted max-sm:py-3.5"
+		class="menu-link hover:bg-muted"
 		type="button"
 		aria-pressed={selected === hostname}
 		onclick={() => choose(hostname)}
@@ -60,7 +60,7 @@
 {#snippet options()}
 	{#if domains.length >= MANY}
 		<input
-			class="input mb-2"
+			class="input mb-1"
 			type="search"
 			placeholder="Search domains"
 			aria-label="Search domains"
@@ -72,14 +72,20 @@
 		{#each shown as { id, hostname } (id)}
 			{@render option(hostname, hostname)}
 		{:else}
-			<p class="px-3 py-2.5 text-faded">No domains match.</p>
+			<p class="px-2.5 py-2 text-faded">No domains match.</p>
 		{/each}
 	</div>
 {/snippet}
 
 {#if phone.current}
-	<Drawer title="Filter by domain" bind:open onOpenChange={() => (search = '')} trigger={button}>
-		<div class="-mx-2">{@render options()}</div>
+	<Drawer
+		title="Filter by domain"
+		menu
+		bind:open
+		onOpenChange={() => (search = '')}
+		trigger={button}
+	>
+		<div class="-mx-2.5">{@render options()}</div>
 	</Drawer>
 {:else}
 	<Popover.Root bind:open onOpenChange={() => (search = '')}>

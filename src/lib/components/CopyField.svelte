@@ -4,7 +4,7 @@
 	let { value, label, muted = false }: { value: string; label: string; muted?: boolean } = $props();
 </script>
 
-<div class="flex w-full items-center gap-4">
+<div class="flex w-full items-center gap-3">
 	<input
 		class={['input', muted && 'border-line bg-muted text-faded']}
 		{value}

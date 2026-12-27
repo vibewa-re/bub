@@ -58,15 +58,20 @@
 	<title>Links · bub</title>
 </svelte:head>
 
-<div class="mb-6 flex flex-wrap items-center gap-2.5">
-	<h1 class="mr-auto max-sm:w-full">Links</h1>
+<div class="mb-3 flex flex-wrap items-center gap-2 sm:mb-5 sm:gap-2.5">
+	<!-- Phones get two lines: the title with the main button, then the search with the filter. -->
+	<h1 class="mr-auto max-sm:basis-1/2">Links</h1>
 	{#if narrowed || data.paging.count > 0}
-		<form class="relative w-full sm:w-64" role="search" data-sveltekit-reset="false">
+		<form
+			class="relative max-sm:order-1 max-sm:grow max-sm:basis-1/2 sm:w-64"
+			role="search"
+			data-sveltekit-reset="false"
+		>
 			<Search
-				class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-faded"
+				class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faded"
 			/>
 			<input
-				class="input px-10 py-2.5 [&::-webkit-search-cancel-button]:hidden"
+				class="input px-9 [&::-webkit-search-cancel-button]:hidden"
 				type="search"
 				name="q"
 				value={search}
@@ -101,7 +106,7 @@
 	{#if data.domains.length > 0 && data.org.canEdit}
 		<!-- A link, so that it also opens in a new tab and works before the page is ready. -->
 		<a
-			class="button px-4"
+			class="button"
 			href={resolve('/o/[org]/links/new', { org })}
 			onclick={(event) => {
 				if (event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -115,9 +120,9 @@
 </div>
 
 {#if data.hostname}
-	<p class="mb-4">
+	<p class="mb-3">
 		<button
-			class="inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-muted px-3 py-1.5 text-sm hover:border-field-line"
+			class="tap inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-muted px-3 py-1 text-sm hover:border-field-line"
 			type="button"
 			aria-label="Stop filtering by {data.hostname}"
 			onclick={() => void show(search, '')}
@@ -138,7 +143,7 @@
 	<Pagination {...data.paging} noun="link" />
 {:else}
 	<div
-		class="grid justify-items-center gap-4 rounded-xl border border-line bg-field px-4 py-12 text-center"
+		class="grid justify-items-center gap-3 rounded-xl border border-line bg-field px-4 py-8 text-center"
 	>
 		{#if narrowed}
 			<p class="wrap-anywhere">
