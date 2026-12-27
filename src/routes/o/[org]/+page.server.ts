@@ -1,9 +1,11 @@
 import {
 	and,
+	asc,
 	count as rowCount,
 	desc,
 	eq,
 	exists,
+	inArray,
 	isNotNull,
 	or,
 	sql,
@@ -12,14 +14,18 @@ import {
 import { requireMember } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
 import { clickCount, domain, link, linkPath } from '#lib/server/db/schema.ts';
+import { paginate } from '#lib/server/paging.ts';
 import type { PageServerLoad } from './$types';
 
-const PAGE_SIZE = 25;
-
-export const load: PageServerLoad = async (event) => {
+export const load: PageServerLoad = (event) => {
 	const org = requireMember(event);
 	const search = event.url.searchParams.get('q')?.trim() ?? '';
-	const found = and(eq(domain.organizationId, org.id), search ? matches(search) : undefined);
+	const hostname = event.url.searchParams.get('domain') ?? '';
+	const found = and(
+		eq(domain.organizationId, org.id),
+		hostname ? eq(domain.hostname, hostname) : undefined,
+		search ? matches(search) : undefined
+	);
 
 	const { count } = db
 		.select({ count: rowCount() })
@@ -27,30 +33,52 @@ export const load: PageServerLoad = async (event) => {
 		.innerJoin(domain, eq(domain.id, link.domainId))
 		.where(found)
 		.get()!;
-	const pages = Math.max(1, Math.ceil(count / PAGE_SIZE));
-	const requested = Math.floor(Number(event.url.searchParams.get('page'))) || 1;
-	const page = Math.min(Math.max(1, requested), pages);
+	const paging = paginate(event.url, count);
 
-	const links = db
+	const rows = db
 		.select({
 			id: link.id,
 			hostname: domain.hostname,
-			path: linkPath.path,
 			destination: link.destination,
-			paths: db.$count(linkPath, eq(linkPath.linkId, link.id)),
+			indexable: link.indexable,
+			createdAt: link.createdAt,
 			clicks: sql<number>`(select coalesce(sum(${clickCount.clicks}), 0) from ${clickCount} where ${eq(clickCount.linkId, link.id)})`
 		})
 		.from(link)
 		.innerJoin(domain, eq(domain.id, link.domainId))
-		.innerJoin(linkPath, and(eq(linkPath.linkId, link.id), eq(linkPath.position, 0)))
 		.where(found)
 		.orderBy(desc(link.createdAt), desc(link.id))
-		.limit(PAGE_SIZE)
-		.offset((page - 1) * PAGE_SIZE)
+		.limit(paging.limit)
+		.offset(paging.offset)
 		.all();
 
-	const usable = and(eq(domain.organizationId, org.id), isNotNull(domain.verifiedAt));
-	return { links, search, count, page, pages, hasDomain: (await db.$count(domain, usable)) > 0 };
+	const paths = Map.groupBy(
+		db
+			.select({ linkId: linkPath.linkId, path: linkPath.path })
+			.from(linkPath)
+			.where(
+				inArray(
+					linkPath.linkId,
+					rows.map(({ id }) => id)
+				)
+			)
+			.orderBy(asc(linkPath.position))
+			.all(),
+		({ linkId }) => linkId
+	);
+	const links = rows.map((row) => ({
+		...row,
+		/** The main path comes first, then the aliases. */
+		paths: paths.get(row.id)?.map(({ path }) => path) ?? ['']
+	}));
+
+	const domains = db
+		.select({ id: domain.id, hostname: domain.hostname })
+		.from(domain)
+		.where(and(eq(domain.organizationId, org.id), isNotNull(domain.verifiedAt)))
+		.orderBy(asc(domain.hostname))
+		.all();
+	return { links, search, hostname, paging, domains };
 };
 
 /** Finds text in a link's destination, or in its address on the short domain with any of its paths. */

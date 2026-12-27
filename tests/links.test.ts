@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { siteIconUrl } from '../src/lib/site-icons.ts';
 import { startInstance, type Instance, type Visitor } from './support/instance.ts';
 
 let bub: Instance;
@@ -251,6 +252,39 @@ describe('the links page', () => {
 		expect(new Set(all)).toEqual(new Set(names));
 		expect(first.paths[0]).toBe('link-52');
 		expect(third.paths.at(-1)).toMatch(/^link-[01]$/);
+	});
+
+	test('narrows the links down to a domain, also while searching and paging', async () => {
+		const slug = await bub.createOrganization(owner, `Filtered${++counter}`);
+		const hosts = [`left${counter}.localhost`, `right${counter}.localhost`];
+		for (const hostname of hosts) {
+			const reply = await owner.submit(`/o/${slug}/domains`, { hostname });
+			const domain = reply.location!.split('/').pop()!;
+			bub.db.transaction(() => {
+				for (let index = 0; index < 30; index++) {
+					const id = `${hostname}-${index}`;
+					bub.db
+						.prepare('INSERT INTO link (id, domain_id, destination) VALUES (?, ?, ?)')
+						.run(id, domain, 'https://example.com/');
+					bub.db.prepare('INSERT INTO link_path VALUES (?, ?, ?, 0)').run(domain, `n${index}`, id);
+				}
+			})();
+		}
+		const list = async (query: string) => {
+			const { body } = await owner.get(`/o/${slug}?${query}`);
+			return {
+				body,
+				names: [...body.matchAll(/aria-label="Copy ([^"]*)"/g)].map(([, name]) => name)
+			};
+		};
+
+		const first = await list(`domain=${hosts[0]}`);
+		expect(first.names).toHaveLength(25);
+		expect(first.names.every((name) => name.startsWith(`${hosts[0]}/`))).toBe(true);
+		expect(first.body).toContain(`domain=${hosts[0]}&amp;page=2`);
+		expect((await list(`domain=${hosts[0]}&page=2`)).names).toHaveLength(5);
+		expect((await list(`domain=${hosts[1]}&q=n29`)).names).toEqual([`${hosts[1]}/n29`]);
+		expect((await list('domain=go1.localhost')).names).toEqual([]);
 	});
 
 	test('keeps the search while paging', async () => {
@@ -510,5 +544,39 @@ describe('click statistics', () => {
 		const link = await addLink((await addDomain()).id, { paths: ['/menu'] });
 		expect(await rows(link)).toEqual(['Path: Clicks', '/menu: 0']);
 		expect(await chartOf(link)).toMatchObject({ highest: 0, heights: Array(7).fill(0) });
+	});
+});
+
+describe('site icons', () => {
+	test('come from the service that an administrator chose', async () => {
+		const root = await bub.signUp('Icons');
+		bub.db.prepare('UPDATE user SET is_admin = 1 WHERE id = ?').run(bub.userId('Icons'));
+		await root.submit('/new', { name: 'Icons' });
+		const source = async () => /siteIcons:"(\w+)"/.exec((await root.get('/o/icons')).body)?.[1];
+		const choose = async (source: string) =>
+			(await root.submit('/admin?/icons', { source })).status;
+
+		expect(await source()).toBe('duckduckgo');
+		expect(await choose('google')).toBe(200);
+		expect(await source()).toBe('google');
+		expect(await choose('elsewhere')).toBe(400);
+		expect(await source()).toBe('google');
+		expect(await choose('none')).toBe(200);
+		expect(await source()).toBe('none');
+	});
+
+	test('are only looked up for sites on the internet, by their domain alone', () => {
+		const secret = 'https://user:pass@www.example.com:8443/private?key=1';
+		expect(siteIconUrl(secret, 'duckduckgo')).toBe(
+			'https://icons.duckduckgo.com/ip3/www.example.com.ico'
+		);
+		expect(siteIconUrl(secret, 'google')).toBe(
+			'https://www.google.com/s2/favicons?sz=64&domain=www.example.com'
+		);
+		expect(siteIconUrl(secret, 'none')).toBeUndefined();
+		const internal = ['nas', 'nas.local', 'nas.home.arpa', 'wiki.internal', 'wiki.corp'];
+		for (const host of ['localhost', ...internal, '10.0.0.1', '[::1]'])
+			expect(siteIconUrl(`http://${host}/`, 'duckduckgo'), host).toBeUndefined();
+		expect(siteIconUrl('https://home.example/', 'duckduckgo')).toBeDefined();
 	});
 });

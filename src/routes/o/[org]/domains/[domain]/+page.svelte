@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { enhance } from '$app/forms';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import RadioGroup from '#lib/components/RadioGroup.svelte';
+	import { saving } from '#lib/saving.ts';
 	import type { PageProps } from './$types';
 	import DomainSetup from './DomainSetup.svelte';
 
@@ -11,7 +11,6 @@
 	let mode = $state(untrack(() => data.notFound.mode));
 	let html = $state(untrack(() => data.notFound.html));
 	let url = $state(untrack(() => data.notFound.url));
-	let saved = $state(false);
 </script>
 
 <svelte:head>
@@ -27,18 +26,7 @@
 {/if}
 
 {#if data.verified}
-	<form
-		class="form max-w-xl"
-		method="post"
-		action="?/save"
-		{@attach enhance(() => {
-			saved = false;
-			return async ({ result, update }) => {
-				await update({ reset: false });
-				saved = result.type === 'success';
-			};
-		})}
-	>
+	<form class="form max-w-xl" method="post" action="?/save" {@attach saving('Domain saved')}>
 		<RadioGroup
 			legend="When a link doesn't exist"
 			name="mode"
@@ -68,15 +56,12 @@
 			</label>
 		{/if}
 		<p class="error" role="alert">{form?.message ?? ''}</p>
-		<div class="flex items-center gap-4">
-			<button class="button">Save</button>
-			<span role="status">{saved ? 'Saved' : ''}</span>
-		</div>
+		<button class="button">Save</button>
 	</form>
 {/if}
 
 <div class="mt-12">
-	<ConfirmDialog title="Delete domain" action="?/delete">
+	<ConfirmDialog title="Delete domain" action="?/delete" done="Domain deleted">
 		{#snippet trigger(props)}
 			<button {...props} class="text-button error">Delete domain</button>
 		{/snippet}

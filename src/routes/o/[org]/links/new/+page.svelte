@@ -1,12 +1,13 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import LinkForm from '#lib/components/LinkForm.svelte';
-	import Select from '#lib/components/Select.svelte';
+	import { shortUrl } from '#lib/short-url.ts';
+	import { toast } from '#lib/toasts.svelte.ts';
 	import type { PageProps } from './$types';
 
-	let { data, form }: PageProps = $props();
-
-	let domain = $state(untrack(() => form?.values.domain || data.domains[0].id));
+	let { data, form, params }: PageProps = $props();
 </script>
 
 <svelte:head>
@@ -15,19 +16,15 @@
 
 <div class="title"><h1>New link</h1></div>
 
-<LinkForm
-	submit="Create link"
-	message={form?.message}
-	initial={form?.values ?? { destination: '', indexable: false, paths: [] }}
->
-	{#snippet before()}
-		<label class="field">
-			Domain
-			<Select
-				name="domain"
-				bind:value={domain}
-				options={data.domains.map(({ id, hostname }) => ({ value: id, label: hostname }))}
-			/>
-		</label>
-	{/snippet}
-</LinkForm>
+<div class="max-w-xl">
+	<LinkForm
+		submit="Create link"
+		message={form?.message}
+		domains={data.domains}
+		initial={form?.values}
+		onsaved={async ({ hostname, path }: { hostname: string; path: string }) => {
+			await goto(resolve('/o/[org]', params), { refreshAll: true });
+			toast(`${hostname}/${path} is ready`, { copy: shortUrl(page.url.origin, hostname, path) });
+		}}
+	/>
+</div>

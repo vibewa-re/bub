@@ -7,12 +7,15 @@ import { domain, link, organization } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
 import { parseHostname } from '#lib/server/hostname.ts';
 import { isLocal } from '#lib/server/ownership.ts';
+import { paginate } from '#lib/server/paging.ts';
 import { appHostname } from '#lib/server/router.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = (event) => {
+export const load: PageServerLoad = async (event) => {
 	const org = requireMember(event);
+	const paging = paginate(event.url, await db.$count(domain, eq(domain.organizationId, org.id)));
 	return {
+		paging,
 		// The join looks redundant, but without one Drizzle drops the table prefix
 		// from `domain.id` and the link count compares the wrong columns.
 		domains: db
@@ -26,6 +29,8 @@ export const load: PageServerLoad = (event) => {
 			.innerJoin(organization, eq(organization.id, domain.organizationId))
 			.where(eq(organization.id, org.id))
 			.orderBy(asc(domain.hostname))
+			.limit(paging.limit)
+			.offset(paging.offset)
 			.all()
 	};
 };

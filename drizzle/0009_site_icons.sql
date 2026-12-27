@@ -1,0 +1,1 @@
+ALTER TABLE `settings` ADD `site_icons` text DEFAULT 'duckduckgo' NOT NULL;

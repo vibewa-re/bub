@@ -1,127 +1,185 @@
 <script lang="ts">
-	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
-	import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
+	import Globe from '@lucide/svelte/icons/globe';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Search from '@lucide/svelte/icons/search';
-	import Split from '@lucide/svelte/icons/split';
+	import X from '@lucide/svelte/icons/x';
+	import { untrack } from 'svelte';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import Badge from '#lib/components/Badge.svelte';
-	import CopyButton from '#lib/components/CopyButton.svelte';
+	import DomainFilter from '#lib/components/DomainFilter.svelte';
+	import Drawer from '#lib/components/Drawer.svelte';
+	import LinkForm from '#lib/components/LinkForm.svelte';
+	import LinkRow from '#lib/components/LinkRow.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
 	import { shortUrl } from '#lib/short-url.ts';
+	import { toast } from '#lib/toasts.svelte.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	let org = $derived(data.org.slug);
-	let query = $derived(data.search ? `q=${encodeURIComponent(data.search)}&` : '');
+	let list = $derived(resolve('/o/[org]', { org }));
+	let narrowed = $derived(data.search !== '' || data.hostname !== '');
+
+	let creating = $state(false);
+
+	let search = $state(untrack(() => data.search));
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	// Leaving, or searching right away, makes a search that still waits pointless.
+	beforeNavigate(() => clearTimeout(timer));
+	// Results that arrive while someone types must not replace what they typed since.
+	afterNavigate(({ type }) => {
+		if (type !== 'goto') search = data.search;
+	});
+
+	/** Shows the links for a search and a domain, from the first page. */
+	function show(text: string, hostname: string) {
+		const query = new URLSearchParams([
+			...(text.trim() ? [['q', text.trim()]] : []),
+			...(hostname ? [['domain', hostname]] : [])
+		]);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `list` is resolved
+		return goto(`${list}?${query.toString()}`, { replace: true, reset: false });
+	}
+
+	function searchSoon() {
+		clearTimeout(timer);
+		timer = setTimeout(() => void show(search, data.hostname), 250);
+	}
+
+	function clear() {
+		search = '';
+		void show('', data.hostname);
+	}
 </script>
 
 <svelte:head>
 	<title>Links · bub</title>
 </svelte:head>
 
-<div class="title">
-	<h1>Links</h1>
-	{#if data.hasDomain && data.org.canEdit}
-		<a class="button" href={resolve('/o/[org]/links/new', { org })}><Plus />New link</a>
+<div class="mb-6 flex flex-wrap items-center gap-2.5">
+	<h1 class="mr-auto max-sm:w-full">Links</h1>
+	{#if narrowed || data.paging.count > 0}
+		<form class="relative w-full sm:w-64" role="search" data-sveltekit-reset="false">
+			<Search
+				class="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-faded"
+			/>
+			<input
+				class="input px-10 py-2.5 [&::-webkit-search-cancel-button]:hidden"
+				type="search"
+				name="q"
+				value={search}
+				placeholder="Search links"
+				aria-label="Search links"
+				autocomplete="off"
+				oninput={(event) => {
+					search = event.currentTarget.value;
+					searchSoon();
+				}}
+			/>
+			{#if data.hostname}<input type="hidden" name="domain" value={data.hostname} />{/if}
+			{#if search}
+				<button
+					class="icon absolute top-1/2 right-1.5 size-8 -translate-y-1/2 text-faded"
+					type="button"
+					aria-label="Clear search"
+					onclick={clear}
+				>
+					<X class="size-4" />
+				</button>
+			{/if}
+		</form>
+		{#if data.domains.length > 1}
+			<DomainFilter
+				domains={data.domains}
+				selected={data.hostname}
+				onselect={(hostname: string) => void show(search, hostname)}
+			/>
+		{/if}
+	{/if}
+	{#if data.domains.length > 0 && data.org.canEdit}
+		<!-- A link, so that it also opens in a new tab and works before the page is ready. -->
+		<a
+			class="button px-4"
+			href={resolve('/o/[org]/links/new', { org })}
+			onclick={(event) => {
+				if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+				event.preventDefault();
+				creating = true;
+			}}
+		>
+			<Plus />New link
+		</a>
 	{/if}
 </div>
 
-{#if data.search || data.count > 0}
-	<form class="mb-6 flex max-w-xl gap-2" role="search" data-sveltekit-reset="false">
-		<input
-			class="input"
-			type="search"
-			name="q"
-			value={data.search}
-			placeholder="Search links"
-			aria-label="Search links"
-		/>
-		<button class="button quiet" aria-label="Search"><Search /></button>
-	</form>
-{/if}
-
-{#if data.search}
-	<p class="mb-6 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-		<span class="wrap-anywhere" role="status">
-			{data.count || 'No'}
-			{data.count === 1 ? 'link matches' : 'links match'} “{data.search}”
-		</span>
-		<a href={resolve('/o/[org]', { org })}>Clear search</a>
+{#if data.hostname}
+	<p class="mb-4">
+		<button
+			class="inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-muted px-3 py-1.5 text-sm hover:border-field-line"
+			type="button"
+			aria-label="Stop filtering by {data.hostname}"
+			onclick={() => void show(search, '')}
+		>
+			<Globe class="size-4 flex-none text-faded" />
+			<span class="truncate">{data.hostname}</span>
+			<X class="size-4 flex-none text-faded" />
+		</button>
 	</p>
 {/if}
 
 {#if data.links.length > 0}
-	<ul class="border-t border-line">
+	<ul class="overflow-hidden rounded-xl border border-line bg-field">
 		{#each data.links as link (link.id)}
-			<li
-				class="flex items-center justify-between gap-4 border-b border-line py-2.5 leading-snug sm:gap-6"
-			>
-				<div class="min-w-0">
-					<div class="flex items-center gap-1.5">
-						<a
-							class="name text-sm leading-snug sm:text-base"
-							href={resolve('/o/[org]/links/[link]', { org, link: link.id })}
-						>
-							{link.hostname}/<wbr />{link.path}
-						</a>
-						<CopyButton
-							icon
-							value={shortUrl(page.url.origin, link.hostname, link.path)}
-							label="{link.hostname}/{link.path}"
-						/>
-					</div>
-					<p class="truncate text-sm leading-snug text-faded">{link.destination}</p>
-				</div>
-				<div class="flex flex-none gap-1.5">
-					{#if link.paths > 1}
-						<Badge
-							icon={Split}
-							count={link.paths - 1}
-							label={link.paths === 2 ? 'alias' : 'aliases'}
-						/>
-					{/if}
-					<Badge
-						icon={MousePointerClick}
-						count={link.clicks}
-						label={link.clicks === 1 ? 'click' : 'clicks'}
-					/>
-				</div>
-			</li>
+			<LinkRow {link} {org} canEdit={data.org.canEdit} />
 		{/each}
 	</ul>
-	{#if data.pages > 1}
-		<nav class="mt-6 grid grid-cols-3 items-center" aria-label="Pages">
-			{#if data.page > 1}
-				<a
-					class="text-button"
-					href="{resolve('/o/[org]', { org })}?{query}page={data.page - 1}"
-					rel="prev"
-				>
-					<ChevronLeft />Previous
-				</a>
-			{/if}
-			<span class="col-start-2 text-center">Page {data.page} of {data.pages}</span>
-			{#if data.page < data.pages}
-				<a
-					class="text-button col-start-3 justify-self-end"
-					href="{resolve('/o/[org]', { org })}?{query}page={data.page + 1}"
-					rel="next"
-				>
-					Next<ChevronRight />
-				</a>
-			{/if}
-		</nav>
-	{/if}
-{:else if data.search}
-	<!-- The number of matches above says it. -->
-{:else if data.hasDomain}
-	<p>No links yet.</p>
-{:else if data.org.canAdmin}
-	<p>
-		Links live on a domain. <a href={resolve('/o/[org]/domains', { org })}>Set one up</a> to start.
-	</p>
+	<Pagination {...data.paging} noun="link" />
 {:else}
-	<p>An admin needs to set up a domain before links can be created.</p>
+	<div
+		class="grid justify-items-center gap-4 rounded-xl border border-line bg-field px-4 py-12 text-center"
+	>
+		{#if narrowed}
+			<p class="wrap-anywhere">
+				No links match{data.search ? ` “${data.search}”` : ''}{data.hostname
+					? ` on ${data.hostname}`
+					: ''}.
+			</p>
+			<a class="button quiet" href={list}>Show all links</a>
+		{:else if data.domains.length > 0}
+			<p>No links yet.</p>
+			{#if data.org.canEdit}
+				<button class="button" type="button" onclick={() => (creating = true)}>
+					<Plus />Create the first one
+				</button>
+			{/if}
+		{:else if data.org.canAdmin}
+			<p>Links live on a domain.</p>
+			<a class="button" href={resolve('/o/[org]/domains', { org })}><Plus />Set one up</a>
+		{:else}
+			<p>An admin needs to set up a domain before links can be created.</p>
+		{/if}
+	</div>
 {/if}
+
+<Drawer title="New link" bind:open={creating}>
+	<LinkForm
+		action={resolve('/o/[org]/links/new', { org })}
+		submit="Create link"
+		domains={data.domains}
+		initial={{
+			destination: '',
+			indexable: false,
+			paths: [],
+			domain: data.domains.find(({ hostname }) => hostname === data.hostname)?.id
+		}}
+		onsaved={async ({ hostname, path }: { hostname: string; path: string }) => {
+			// The new link comes first in the whole list, but might not match a search.
+			search = '';
+			await goto(resolve('/o/[org]', { org }), { refreshAll: true });
+			creating = false;
+			toast(`${hostname}/${path} is ready`, { copy: shortUrl(page.url.origin, hostname, path) });
+		}}
+	/>
+</Drawer>

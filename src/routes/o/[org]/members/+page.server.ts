@@ -7,11 +7,13 @@ import { invitation, member, user } from '#lib/server/db/schema.ts';
 import { isEmailOn } from '#lib/server/email/config.ts';
 import { emailInvitation } from '#lib/server/email/invite.ts';
 import { text } from '#lib/server/form.ts';
+import { paginate } from '#lib/server/paging.ts';
 import { refusalAsFailure } from '#lib/server/refusal.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = (event) => {
+export const load: PageServerLoad = async (event) => {
 	const org = requireMember(event);
+	const paging = paginate(event.url, await db.$count(member, eq(member.organizationId, org.id)));
 
 	const members = db
 		.select({
@@ -24,7 +26,9 @@ export const load: PageServerLoad = (event) => {
 		.from(member)
 		.innerJoin(user, eq(user.id, member.userId))
 		.where(eq(member.organizationId, org.id))
-		.orderBy(asc(user.name))
+		.orderBy(asc(user.name), asc(member.id))
+		.limit(paging.limit)
+		.offset(paging.offset)
 		.all()
 		.map(({ userId, ...row }) => ({ ...row, isSelf: userId === event.locals.user?.id }));
 
@@ -44,7 +48,7 @@ export const load: PageServerLoad = (event) => {
 				.all()
 		: [];
 
-	return { members, invitations, emailOn: isEmailOn() };
+	return { members, paging, invitations, emailOn: isEmailOn() };
 };
 
 export const actions: Actions = {
