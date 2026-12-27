@@ -49,16 +49,22 @@ export async function serveShortDomain(event: RequestEvent, hostname: string): P
 	if (closed) return closed;
 
 	const { password } = target;
+	const { method } = event.request;
+	// Only the password form is ever sent to a link. Anything else would be a use without a click.
+	if (method !== 'GET' && method !== 'HEAD' && !(method === 'POST' && password !== null)) {
+		const allow = password === null ? 'GET, HEAD' : 'GET, HEAD, POST';
+		return new Response(null, { status: 405, headers: { allow, 'cache-control': 'no-store' } });
+	}
+
 	if (password !== null) {
 		const link = { id: target.id, password };
+		if (method === 'POST') return unlock(event, site, path, link);
 		if (!isUnlocked(link, event.cookies.get(unlockCookieName(link)))) {
-			return event.request.method === 'POST'
-				? unlock(event, site, path, link)
-				: page(passwordPage(event.request.headers.get('referer') ?? ''), 200);
+			return page(passwordPage(event.request.headers.get('referer') ?? ''), 200);
 		}
 	}
 
-	if (event.request.method === 'GET') recordClick(target.id, path, event.request.headers);
+	if (method === 'GET') recordClick(target.id, path, event.request.headers);
 	return redirectTo(target);
 }
 

@@ -83,7 +83,8 @@
 		<Checkbox name="showGravatars" bind:checked={showGravatars}>
 			Show profile pictures from Gravatar
 			<small class="block text-faded">
-				When on, people's browsers send gravatar.com a hash of their email address
+				When on, bub sends gravatar.com hashes of people's email addresses. Their browsers don't
+				contact it.
 			</small>
 		</Checkbox>
 		<p class="error" role="alert">{form?.settingsMessage ?? ''}</p>

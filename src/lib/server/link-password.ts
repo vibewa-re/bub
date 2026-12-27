@@ -32,7 +32,7 @@ const MAX_ATTEMPTS = 5;
 const attempts = new Map<string, { count: number; until: number }>();
 
 /** Counts an attempt before it is checked, so that sending many at once doesn't help. */
-function mayTry(link: Protected, address: string): boolean {
+function countAttempt(link: Protected, address: string) {
 	const now = Date.now();
 	for (const [key, { until }] of attempts) {
 		// Insertion order is also the order in which they run out.
@@ -42,7 +42,8 @@ function mayTry(link: Protected, address: string): boolean {
 	const key = `${link.id} ${normalizeIP(address)}`;
 	const attempt = attempts.get(key) ?? { count: 0, until: now + WINDOW };
 	attempts.set(key, attempt);
-	return ++attempt.count <= MAX_ATTEMPTS;
+	attempt.count++;
+	return attempt;
 }
 
 export async function tryPassword(
@@ -50,8 +51,12 @@ export async function tryPassword(
 	password: string,
 	address: string
 ): Promise<'right' | 'wrong' | 'too many'> {
-	if (!mayTry(link, address)) return 'too many';
-	return (await verifyPassword({ hash: link.password, password })) ? 'right' : 'wrong';
+	const attempt = countAttempt(link, address);
+	if (attempt.count > MAX_ATTEMPTS) return 'too many';
+	if (!(await verifyPassword({ hash: link.password, password }))) return 'wrong';
+	// People who know the password may share an address, and mustn't lock each other out.
+	attempt.count--;
+	return 'right';
 }
 
 const escape = (value: string) =>

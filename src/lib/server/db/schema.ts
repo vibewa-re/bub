@@ -30,7 +30,7 @@ export const settings = sqliteTable('settings', {
 		.notNull()
 		.default('open'),
 	signupDomains: text('signup_domains', { mode: 'json' }).$type<string[]>().notNull().default([]),
-	/** Whether browsers may ask gravatar.com for profile pictures. */
+	/** Whether bub asks gravatar.com for profile pictures. */
 	showGravatars: integer('show_gravatars', { mode: 'boolean' }).notNull().default(false),
 	/** Which service browsers get the icons of links' destinations from. */
 	siteIcons: text('site_icons', { enum: siteIconSources }).notNull().default('duckduckgo'),

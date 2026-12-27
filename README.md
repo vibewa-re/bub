@@ -197,7 +197,7 @@ People can also add passkeys, to log in with a fingerprint, face, screen lock or
 
 ## Avatars
 
-The user menu shows people's initial. An administrator can turn on profile pictures from [Gravatar](https://gravatar.com) under Instance settings. Each person's browser then asks gravatar.com for their picture with a hash of their email address, so Gravatar can tell who uses bub and when. People without a Gravatar keep their initial.
+The user menu and the links people created show their initial. An administrator can turn on profile pictures from [Gravatar](https://gravatar.com) under Instance settings. bub then asks gravatar.com for them with a hash of each person's email address, keeps them for an hour and serves them itself. Browsers never contact Gravatar or see the hashes. People without a Gravatar keep their initial.
 
 ## Site icons
 

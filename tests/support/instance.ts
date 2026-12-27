@@ -108,9 +108,12 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	const dnsRecords: Records = { txt: {}, cname: {}, ns: {}, here: [], outdated: {} };
 	const writeDns = () => writeFile(dnsFile, JSON.stringify(dnsRecords));
 	await writeDns();
-	const dnsStub = pathToFileURL(path.resolve('tests/support/dns.ts')).href;
+	const stubs = ['dns', 'gravatar'].flatMap((name) => [
+		'--import',
+		pathToFileURL(path.resolve(`tests/support/${name}.ts`)).href
+	]);
 
-	const server = spawn(process.execPath, ['--import', dnsStub, 'build'], {
+	const server = spawn(process.execPath, [...stubs, 'build'], {
 		env: productionEnvironment({
 			DATABASE_URL: file,
 			TEST_DNS_FILE: dnsFile,

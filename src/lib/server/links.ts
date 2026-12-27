@@ -1,11 +1,10 @@
 import { hashPassword } from 'better-auth/crypto';
 import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { link, linkPath, user } from '#lib/server/db/schema.ts';
+import { domain, link, linkPath, user } from '#lib/server/db/schema.ts';
 import type { Creator, LinkState } from '#lib/link-options.ts';
 import { text } from '#lib/server/form.ts';
-import { gravatarUrl } from '#lib/server/gravatar.ts';
-import { getSettings } from '#lib/server/settings.ts';
+import { avatarUrl } from '#lib/server/gravatar.ts';
 
 /** Returns the absolute http(s) URL, or null when the input is not one. */
 export function parseWebUrl(input: string): string | null {
@@ -60,7 +59,7 @@ export async function saveLink(
 	domainId: string,
 	target: { linkId: string } | { userId: string },
 	form: ReturnType<typeof readLinkForm>
-): Promise<{ message: string } | null> {
+): Promise<{ message: string; status?: 404 } | null> {
 	let linkId = 'linkId' in target ? target.linkId : null;
 
 	const destination = parseWebUrl(form.destination);
@@ -114,6 +113,14 @@ export async function saveLink(
 	};
 
 	return db.transaction((tx) => {
+		// Hashing a password takes a moment, in which someone else may have deleted either.
+		const exists = linkId
+			? tx.select({ id: link.id }).from(link).where(eq(link.id, linkId)).get()
+			: tx.select({ id: domain.id }).from(domain).where(eq(domain.id, domainId)).get();
+		if (!exists) {
+			return { status: 404, message: `This ${linkId ? 'link' : 'domain'} was not found.` };
+		}
+
 		const taken = tx
 			.select({ path: linkPath.path })
 			.from(linkPath)
@@ -165,15 +172,14 @@ export const linkOptions = {
 };
 
 /** What `creatorOf` needs, for queries that join the user a link was created by. */
-export const creatorColumns = { creatorName: user.name, creatorEmail: user.email };
+export const creatorColumns = { creatorId: user.id, creatorName: user.name };
 
 export function creatorOf(row: {
+	creatorId: string | null;
 	creatorName: string | null;
-	creatorEmail: string | null;
 }): Creator | null {
-	if (row.creatorName === null || row.creatorEmail === null) return null;
-	const avatar = getSettings().showGravatars ? gravatarUrl(row.creatorEmail) : undefined;
-	return { name: row.creatorName, avatar };
+	if (row.creatorId === null || row.creatorName === null) return null;
+	return { name: row.creatorName, avatar: avatarUrl(row.creatorId) };
 }
 
 export function linkState({

@@ -87,7 +87,7 @@ export const actions: Actions = {
 		const { link: found } = requireLink(event, 'editor');
 		const values = readLinkForm(await event.request.formData());
 		const failure = await saveLink(found.domainId, { linkId: found.id }, values);
-		if (failure) return fail(400, failure);
+		if (failure) return fail(failure.status ?? 400, { message: failure.message });
 	},
 	delete: (event) => {
 		const { org, link: found } = requireLink(event, 'editor');

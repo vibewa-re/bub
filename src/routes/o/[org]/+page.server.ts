@@ -69,9 +69,9 @@ export const load: PageServerLoad = (event) => {
 			.all(),
 		({ linkId }) => linkId
 	);
-	const links = rows.map(({ creatorName, creatorEmail, ...row }) => ({
+	const links = rows.map(({ creatorId, creatorName, ...row }) => ({
 		...row,
-		creator: creatorOf({ creatorName, creatorEmail }),
+		creator: creatorOf({ creatorId, creatorName }),
 		state: linkState(row),
 		/** The main path comes first, then the aliases. */
 		paths: paths.get(row.id)?.map(({ path }) => path) ?? ['']

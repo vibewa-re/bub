@@ -58,7 +58,7 @@ describe('a password', () => {
 
 	test('is asked for before anything about the destination is given away', async () => {
 		const link = await addLink({ password });
-		for (const method of ['GET', 'HEAD', 'PUT']) {
+		for (const method of ['GET', 'HEAD']) {
 			const reply = await link.open({ method });
 			expect(reply.status).toBe(200);
 			expect(reply.headers.location).toBeUndefined();
@@ -111,6 +111,18 @@ describe('a password', () => {
 		]);
 		expect(await link.open({ form: { password }, headers })).toMatchObject({ status: 429 });
 		expect(await link.open({ form: { password } })).toMatchObject({ status: 302 });
+	});
+
+	test("doesn't lock out people who know it and share an address", async () => {
+		const link = await addLink({ password });
+		const headers = { 'x-test-address': '192.0.2.8' };
+		for (let person = 0; person < 7; person++) {
+			expect(await link.open({ form: { password }, headers })).toMatchObject({ status: 302 });
+		}
+		for (let guess = 0; guess < 5; guess++) {
+			expect(await link.open({ form: { password: 'no' }, headers })).toMatchObject({ status: 403 });
+		}
+		expect(await link.open({ form: { password }, headers })).toMatchObject({ status: 429 });
 	});
 
 	test('keeps where the visitor came from, without letting it into the page', async () => {
@@ -179,6 +191,24 @@ describe('a use limit', () => {
 			Array.from({ length: 6 }, () => link.open({ form: { password: 'x' } }))
 		);
 		expect(replies.filter(({ status }) => status === 302)).toHaveLength(1);
+	});
+
+	test("can't be gone around with other methods", async () => {
+		const link = await addLink({ maxUses: '1' });
+		for (const options of [{ form: { password: 'x' } }, { method: 'PUT' }, { method: 'DELETE' }]) {
+			const reply = await link.open(options);
+			expect(reply).toMatchObject({ status: 405, headers: { allow: 'GET, HEAD' } });
+			expect(reply.headers.location).toBeUndefined();
+		}
+		expect(await link.open()).toMatchObject({ status: 302 });
+
+		// Not with the cookie either: the form needs the password every time.
+		const locked = await addLink({ maxUses: '2', password: 'x' });
+		const headers = { cookie: cookieOf(await locked.open({ form: { password: 'x' } })) };
+		expect(await locked.open({ form: {}, headers })).toMatchObject({ status: 403 });
+		expect(await locked.open({ method: 'PUT', headers })).toMatchObject({ status: 405 });
+		expect(await locked.open({ headers })).toMatchObject({ status: 302 });
+		expect(await locked.open({ headers })).toMatchObject({ status: 404 });
 	});
 
 	test('keeps counting when raised, and starts over once it was off', async () => {
@@ -270,6 +300,19 @@ test.each<Record<string, string>>([
 	expect(reply.status).toBe(400);
 });
 
+test('a link that is deleted while it is saved is not found', async () => {
+	const outcomes = [];
+	for (let delay = 0; delay <= 60; delay += 5) {
+		const link = await addLink({});
+		const saving = link.save({ password: 'x' });
+		await new Promise((resolve) => setTimeout(resolve, delay));
+		bub.db.prepare('DELETE FROM link WHERE id = ?').run(link.id);
+		outcomes.push((await saving).status);
+	}
+	expect(outcomes).toContain(404);
+	expect(outcomes.filter((status) => status !== 200 && status !== 404)).toEqual([]);
+});
+
 test('links show who created them, until that account is deleted', async () => {
 	const id = await bub.invite(owner, 'market', 'editor@example.com', 'editor');
 	const editor = await bub.signUp('Editor', id);
@@ -280,8 +323,7 @@ test('links show who created them, until that account is deleted', async () => {
 	expect(await link.row()).toContain('Created by</span> Editor');
 	expect((await owner.get(`/o/market/links/${link.id}`)).body).toMatch(/Created by .*Editor/s);
 
-	// Neither the address nor the hash that Gravatar needs, unless the instance shows pictures.
-	const picture = 'https://gravatar.com/avatar/';
+	const picture = `/avatar/${bub.userId('Editor')}`;
 	const { body } = await owner.get('/o/market');
 	expect(body).not.toContain('editor@example.com');
 	expect(body).not.toContain(picture);
@@ -290,7 +332,7 @@ test('links show who created them, until that account is deleted', async () => {
 			'INSERT INTO settings (id, allow_organization_creation, show_gravatars) VALUES (1, 1, 1) ON CONFLICT DO UPDATE SET show_gravatars = 1'
 		)
 		.run();
-	expect((await owner.get('/o/market')).body.split(picture).length).toBeGreaterThan(2);
+	expect((await owner.get('/o/market')).body).toContain(`src="${picture}"`);
 
 	await editor.submit('/account?/delete', { password: PASSWORD });
 	expect(bub.hasAccount('editor@example.com')).toBe(false);
