@@ -110,6 +110,11 @@ expect 'a password can be reset on the server' \
 	"$(status "$link" --header 'Origin: https://bub.example.com' --data 'password=a-new-password')" \
 	'303 https://bub.example.com/login?reset'
 
+database "db.exec('UPDATE user SET two_factor_enabled = 1')"
+expect 'two-factor authentication can be turned off on the server' \
+	"$(compose exec -T bub node disable-two-factor.ts ada@example.com)" \
+	'Two-factor authentication is off for ada@example.com. The password is enough to log in now.'
+
 compose exec -T bub node backup.ts > "$work/backup.db"
 database "db.exec('DELETE FROM link; DELETE FROM user')"
 expect 'links can be lost' "$(status https://go.example.com/menu)" '404 '

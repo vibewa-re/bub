@@ -33,7 +33,8 @@
 	});
 
 	async function usePasskey(options?: { autofill: boolean }) {
-		message = undefined;
+		// Autofill starts by itself, which is no reason to hide what the page has to say.
+		if (!options?.autofill) message = undefined;
 		try {
 			// Whoever is logged in gets sent on from here, to an invitation if there is one.
 			if (await logInWithPasskey(options)) await refreshAll();
