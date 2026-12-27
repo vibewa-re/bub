@@ -8,12 +8,15 @@
 		action = title,
 		message,
 		fields,
+		other,
 		alternative
 	}: {
 		title: string;
 		action?: string;
 		message?: string;
 		fields: Snippet;
+		/** Another way to do the same, below the form. */
+		other?: Snippet;
 		alternative?: Snippet;
 	} = $props();
 
@@ -36,5 +39,6 @@
 		<p class="error" role="alert">{message ?? ''}</p>
 		<button class="button" disabled={pending}>{action}</button>
 	</form>
+	{@render other?.()}
 	{#if alternative}<p>{@render alternative()}</p>{/if}
 </SplitPage>

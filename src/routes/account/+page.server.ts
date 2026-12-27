@@ -2,16 +2,36 @@ import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { requireUser } from '#lib/server/access.ts';
 import { deleteAccount, deletionBlockers } from '#lib/server/account-deletion.ts';
-import { messageFor, postAuth } from '#lib/server/auth.ts';
+import {
+	hasTwoFactor,
+	messageFor,
+	passkeyOptions,
+	postAuth,
+	requestAuth
+} from '#lib/server/auth.ts';
 import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/schema.ts';
 import { changeEmail } from '#lib/server/email-change.ts';
 import { text } from '#lib/server/form.ts';
+import {
+	authenticatorSetup,
+	listPasskeys,
+	recoveryCodes,
+	removePasskey
+} from '#lib/server/two-factor.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => {
+export const load: PageServerLoad = async ({ locals }) => {
 	const { id, name, email } = requireUser(locals);
-	return { name, email, blockers: deletionBlockers(id) };
+	const twoFactor = hasTwoFactor(id);
+	return {
+		name,
+		email,
+		twoFactor,
+		recoveryCodesLeft: twoFactor ? (await recoveryCodes(id)).length : 0,
+		passkeys: listPasskeys(id),
+		blockers: deletionBlockers(id)
+	};
 };
 
 export const actions: Actions = {
@@ -43,6 +63,53 @@ export const actions: Actions = {
 		});
 		if (problem) return fail(problem.status, { passwordMessage: problem.message });
 		return { passwordChanged: true };
+	},
+	setUpTwoFactor: async (event) => {
+		requireUser(event.locals);
+		const password = text(await event.request.formData(), 'password');
+		const { problem, data } = await requestAuth<{ totpURI: string }>(event, '/two-factor/enable', {
+			password
+		});
+		if (problem) return fail(problem.status, { message: problem.message });
+		return { authenticator: authenticatorSetup(data.totpURI) };
+	},
+	confirmTwoFactor: async (event) => {
+		const { id } = requireUser(event.locals);
+		// Once it's on, seeing the recovery codes takes the password.
+		if (hasTwoFactor(id)) return fail(400, { message: messageFor('TOTP_ALREADY_ENABLED') });
+
+		const code = text(await event.request.formData(), 'code').replace(/\s/g, '');
+		const problem = await postAuth(event, '/two-factor/verify-totp', { code });
+		if (problem) return fail(problem.status, { message: problem.message });
+		return { recoveryCodes: await recoveryCodes(id) };
+	},
+	replaceRecoveryCodes: async (event) => {
+		requireUser(event.locals);
+		const password = text(await event.request.formData(), 'password');
+		const { problem, data } = await requestAuth<{ backupCodes: string[] }>(
+			event,
+			'/two-factor/generate-backup-codes',
+			{ password }
+		);
+		if (problem) return fail(problem.status, { message: problem.message });
+		return { recoveryCodes: data.backupCodes };
+	},
+	turnOffTwoFactor: async (event) => {
+		requireUser(event.locals);
+		const password = text(await event.request.formData(), 'password');
+		const problem = await postAuth(event, '/two-factor/disable', { password });
+		if (problem) return fail(problem.status, { twoFactorMessage: problem.message });
+	},
+	addPasskey: async (event) => {
+		requireUser(event.locals);
+		const password = text(await event.request.formData(), 'password');
+		const problem = await postAuth(event, '/verify-password', { password });
+		if (problem) return fail(problem.status, { message: problem.message });
+		return { passkeyOptions: await passkeyOptions(event) };
+	},
+	removePasskey: async (event) => {
+		const { id } = requireUser(event.locals);
+		removePasskey(id, text(await event.request.formData(), 'passkey'));
 	},
 	delete: async (event) => {
 		const { id } = requireUser(event.locals);
