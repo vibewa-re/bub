@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { siteIconUrl } from '../src/lib/site-icons.ts';
+import { completeUrl } from '../src/lib/web-url.ts';
 import { startInstance, type Instance, type Visitor } from './support/instance.ts';
 
 let bub: Instance;
@@ -59,6 +60,14 @@ async function rows(target: string): Promise<string[]> {
 	);
 }
 
+test.each([
+	['example.com:8080/a', 'https://example.com:8080/a'],
+	['tel:5550100', 'tel:5550100'],
+	['mailto:hi@example.com', 'mailto:hi@example.com']
+])('typing %s means %s', (typed, meant) => {
+	expect(completeUrl(typed)).toBe(meant);
+});
+
 describe('a short link', () => {
 	test.each([
 		{ path: '/menu', visited: '/menu' },
@@ -74,6 +83,21 @@ describe('a short link', () => {
 		expect(await bub.open(hostname, visited)).toMatchObject({
 			status: 302,
 			headers: { location: 'https://example.com/a?b=1&c=2#d' }
+		});
+	});
+
+	test.each([
+		{
+			destination: 'mailto:hi@example.com?subject=Hello there',
+			leadsTo: 'mailto:hi@example.com?subject=Hello%20there'
+		},
+		{ destination: 'TEL:+1 555-0100', leadsTo: 'tel:+1555-0100' }
+	])('can lead to $destination', async ({ destination, leadsTo }) => {
+		const { hostname, id } = await addDomain();
+		await addLink(id, { destination, paths: ['/contact'] });
+		expect(await bub.open(hostname, '/contact')).toMatchObject({
+			status: 302,
+			headers: { location: leadsTo }
 		});
 	});
 
@@ -110,6 +134,26 @@ describe('a short link', () => {
 		expect((await submitLink(id, { paths: ['/food'] })).status).toBe(303);
 	});
 
+	test("doesn't work while it is archived, but keeps its path", async () => {
+		const { hostname, id } = await addDomain();
+		const link = await addLink(id, { paths: ['/menu', '/food'] });
+		// Not even the expiration URL is used.
+		bub.db
+			.prepare("UPDATE link SET expires_at = 1, expired_url = 'https://over.example/' WHERE id = ?")
+			.run(link.split('/').pop());
+		expect(await bub.open(hostname, '/menu')).toMatchObject({ status: 302 });
+
+		await owner.submit(`${link}?/archive`);
+		for (const path of ['/menu', '/food']) {
+			expect(await bub.open(hostname, path)).toMatchObject({ status: 404 });
+		}
+		expect((await owner.get(link)).body).toContain('Archived');
+		expect(await submitLink(id, { paths: ['/menu'] })).toMatchObject({ status: 400 });
+
+		await owner.submit(`${link}?/unarchive`);
+		expect(await bub.open(hostname, '/menu')).toMatchObject({ status: 302 });
+	});
+
 	test('stops working once it or its domain is deleted', async () => {
 		const { hostname, id } = await addDomain();
 		const link = await addLink(id, { paths: ['/one'] });
@@ -140,6 +184,8 @@ describe('a short link', () => {
 	test.each([
 		{ destination: 'javascript:alert(1)' },
 		{ destination: 'example.com' },
+		{ destination: 'mailto:' },
+		{ destination: 'tel:nobody' },
 		{ paths: [''] },
 		{ paths: ['/a?b'] },
 		{ paths: ['/a/../b'] },
@@ -285,6 +331,30 @@ describe('the links page', () => {
 		expect((await list(`domain=${hosts[0]}&page=2`)).names).toHaveLength(5);
 		expect((await list(`domain=${hosts[1]}&q=n29`)).names).toEqual([`${hosts[1]}/n29`]);
 		expect((await list('domain=go1.localhost')).names).toEqual([]);
+
+		// The link counts on the domains page lead here.
+		const domains = await owner.get(`/o/${slug}/domains`);
+		for (const hostname of hosts) {
+			const [, href] = domains.body.match(`href="([^"]*[?]domain=${hostname})"`)!;
+			const { pathname } = new URL(href, `http://bub/o/${slug}/domains`);
+			expect(pathname).toBe(`/o/${slug}`);
+		}
+	});
+
+	test('narrows the links down to who made them', async () => {
+		const { list } = await organizationWith([{ paths: ['mine'] }, { paths: ['theirs'] }]);
+		const other = await bub.signUp(`Maker${++counter}`);
+		expect(await other.isSignedIn()).toBe(true);
+		const [me, them] = [bub.userId('Owner'), bub.userId(`Maker${counter}`)];
+		const setCreator = bub.db.prepare(
+			'UPDATE link SET created_by = ? WHERE id = (SELECT link_id FROM link_path WHERE path = ?)'
+		);
+		setCreator.run(me, 'mine');
+		setCreator.run(them, 'theirs');
+
+		expect((await list(`?creator=${them}`)).paths).toEqual(['theirs']);
+		expect((await list(`?creator=${me}&q=theirs`)).paths).toEqual([]);
+		expect((await list('?creator=nobody')).paths).toEqual([]);
 	});
 
 	test('keeps the search while paging', async () => {

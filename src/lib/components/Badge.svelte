@@ -27,7 +27,7 @@
 			{...props}
 			type={undefined}
 			{href}
-			class={['badge', count === 0 && 'text-faded']}
+			class={['badge', !href && 'plain', count === 0 && 'text-faded']}
 		>
 			<Icon />
 			{compact.format(count)}

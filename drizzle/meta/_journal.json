@@ -85,6 +85,20 @@
       "when": 1798375207305,
       "tag": "0011_link_options",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1798421431227,
+      "tag": "0012_mirrors_and_alias_domains",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1798428135493,
+      "tag": "0013_archived_links",
+      "breakpoints": true
     }
   ]
 }

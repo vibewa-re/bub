@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Archive from '@lucide/svelte/icons/archive';
+	import ArchiveRestore from '@lucide/svelte/icons/archive-restore';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
 	import Pencil from '@lucide/svelte/icons/pencil';
@@ -13,7 +15,9 @@
 	import SiteIcon from '#lib/components/SiteIcon.svelte';
 	import UserAvatar from '#lib/components/UserAvatar.svelte';
 	import { isOver } from '#lib/link-options.ts';
+	import { saving } from '#lib/saving.ts';
 	import { shortUrl } from '#lib/short-url.ts';
+	import { isWebUrl } from '#lib/web-url.ts';
 	import type { PageProps } from './$types';
 
 	let { data, params }: PageProps = $props();
@@ -26,7 +30,9 @@
 		{ days: 7, label: 'Last 7 days' }
 	]);
 
-	let name = $derived(`${data.link.hostname}/${data.link.paths[0]}`);
+	let archived = $derived(data.link.state === 'archived');
+	let main = $derived(data.link.addresses[0]);
+	let name = $derived(`${main.hostname}/${main.path}`);
 	const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
 
 	let { total } = $derived(data.statistics);
@@ -50,14 +56,19 @@
 
 <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
 	<div class="flex min-w-0 flex-1 basis-80 items-center gap-2.5">
-		<SiteIcon url={data.link.destination} phones />
-		<h1 class={['text-xl sm:text-2xl', isOver(data.link.state) && 'text-faded line-through']}>
+		<SiteIcon url={data.link.destination} phones {archived} />
+		<h1
+			class={[
+				'text-xl sm:text-2xl',
+				(archived || isOver(data.link.state)) && 'text-faded line-through'
+			]}
+		>
 			{name}
 		</h1>
 		<CopyButton
 			icon
 			text="Copy short link"
-			value={shortUrl(page.url.origin, data.link.hostname, data.link.paths[0])}
+			value={shortUrl(page.url.origin, main.hostname, main.path)}
 			label={name}
 		/>
 	</div>
@@ -68,7 +79,7 @@
 			<a
 				class="wrap-anywhere no-underline hover:text-ink hover:underline"
 				href={data.link.destination}
-				target="_blank"
+				target={isWebUrl(data.link.destination) ? '_blank' : undefined}
 				rel="external noreferrer"
 			>
 				{data.link.destination}
@@ -94,10 +105,19 @@
 		</div>
 	</div>
 	{#if data.org.canEdit}
-		<div class="flex gap-2.5">
+		<div class="flex flex-wrap gap-2.5">
 			<button class="button quiet" type="button" onclick={() => (editing = true)}>
 				<Pencil />Edit
 			</button>
+			<form
+				method="post"
+				action="?/{archived ? 'unarchive' : 'archive'}"
+				{@attach saving(archived ? 'Link unarchived' : 'Link archived')}
+			>
+				<button class="button quiet">
+					{#if archived}<ArchiveRestore />Unarchive{:else}<Archive />Archive{/if}
+				</button>
+			</form>
 			<ConfirmDialog title="Delete link" action="?/delete" done="Link deleted">
 				{#snippet trigger(props)}
 					<button {...props} class="button quiet"><Trash />Delete</button>
@@ -108,6 +128,7 @@
 		<EditLinkDialog
 			bind:open={editing}
 			address={resolve('/o/[org]/links/[link]', params)}
+			domains={data.domains}
 			link={data.link}
 		/>
 	{/if}
@@ -134,19 +155,19 @@
 	{#if total > 0}
 		<ClickChart unit={data.statistics.unit} bars={data.statistics.bars} />
 
-		<!-- A single path has all the clicks, which the heading already says. -->
-		{#if data.statistics.paths.length > 1}
+		<!-- A single address has all the clicks, which the heading already says. -->
+		{#if data.statistics.addresses.length > 1}
 			<table class="table">
 				<thead>
 					<tr>
-						<th scope="col">Path</th>
+						<th scope="col">{data.statistics.sameDomain ? 'Path' : 'Short link'}</th>
 						<th scope="col">Clicks</th>
 					</tr>
 				</thead>
 				<tbody>
-					{#each data.statistics.paths as row (row.path)}
+					{#each data.statistics.addresses as row (row.label)}
 						<tr class={{ 'text-faded': row.removed }}>
-							<td>/{row.path}{row.removed ? ' (removed)' : ''}</td>
+							<td>{row.label}{row.removed ? ' (removed)' : ''}</td>
 							<td>{row.clicks}</td>
 						</tr>
 					{/each}

@@ -163,11 +163,19 @@ To check the second one, bub opens the domain itself. Some networks don't let a 
 
 Names ending in `.localhost` need neither record.
 
+A domain without links can mirror another one of the same organization, either from the start or later on its page. Every link of that domain, including new ones, then works on the mirror too, with the same page for addresses without a link. A mirror can't have links of its own, so it isn't offered when you create one. Clicks on a mirror count for the address on the domain it mirrors.
+
 ## Click history
 
-For each click, bub stores the time, the path, the site it came from and the browser's user agent, but no IP address. It keeps them until the link is deleted, unless an administrator sets a limit under Instance settings. Older clicks are then deleted automatically, within an hour after a day (in UTC) gets too old, and no longer count towards the totals.
+For each click, bub stores the time, the domain, the path, the site it came from and the browser's user agent, but no IP address. It keeps them until the link is deleted, unless an administrator sets a limit under Instance settings. Older clicks are then deleted automatically, within an hour after a day (in UTC) gets too old, and no longer count towards the totals.
 
 ## Links
+
+A link can lead to a website, or to an email address or phone number with `mailto:` or `tel:`.
+
+The short link itself, both its domain and its path, is locked while you edit a link, because changing it breaks the address that people already have. You can unlock it there, and add the old address as an alias to keep it working. Clicks stay with the link.
+
+A link can have aliases, which are more addresses that lead to the same destination. They can be on any verified domain of the organization. Deleting a domain also deletes the aliases on it, but not links whose main address is elsewhere.
 
 Each link has options for when and for whom it works:
 
@@ -176,6 +184,8 @@ Each link has options for when and for whom it works:
 - **Start date** and **expiration**: the link only works in between.
 - **Expiration URL**: where visitors go once the link has expired or is used up. It is set together with the expiration or the use limit.
 - **Search indexing**: search engines may list the link.
+
+Archiving a link turns it off until someone unarchives it. It keeps its settings, clicks and paths, so no other link can take those.
 
 Otherwise, while a link doesn't work, its address answers like one without a link, with the page chosen for the domain.
 

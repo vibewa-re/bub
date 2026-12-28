@@ -134,6 +134,39 @@
 		top: calc(100% - var(--visible-bottom, 0px) - var(--visible-height, 100%) / 2);
 	}
 
+	/* Fades in and out, and dialogs also move up a little. Drawer.svelte does the same. */
+	@media (prefers-reduced-motion: no-preference) {
+		.overlay {
+			transition: opacity 0.2s ease-out;
+		}
+
+		.dialog {
+			transition:
+				translate 0.2s ease-out,
+				opacity 0.2s ease-out;
+		}
+
+		.overlay[data-ending-style],
+		.dialog[data-ending-style] {
+			opacity: 0;
+		}
+
+		.dialog[data-ending-style] {
+			translate: -50% calc(-50% + 1rem);
+		}
+
+		@starting-style {
+			.overlay,
+			.dialog {
+				opacity: 0;
+			}
+
+			.dialog {
+				translate: -50% calc(-50% + 1rem);
+			}
+		}
+	}
+
 	/* A square button with only a drawing in it. */
 	.icon {
 		@apply tap grid size-9 flex-none place-items-center rounded-lg hover:bg-white/10;
@@ -253,7 +286,21 @@
 	}
 
 	a.badge {
-		@apply no-underline hover:bg-white/20;
+		@apply no-underline;
+
+		/* Stands out from its row, which gets lighter too. */
+		:where(li:hover) & {
+			@apply bg-white/10;
+		}
+
+		&:hover {
+			@apply bg-white/20;
+		}
+	}
+
+	/* Only tells something, where others next to it can be clicked. */
+	.badge.plain {
+		@apply bg-transparent ring-1 ring-line ring-inset;
 	}
 
 	.form {

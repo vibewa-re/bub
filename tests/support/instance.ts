@@ -224,19 +224,31 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 		/** Adds past visits to a link, both the clicks and their counts, as bub does for new ones. */
 		addClicks(
 			link: string,
-			clicks: { at: number; path?: string; referrer?: string | null; bot?: boolean }[]
+			clicks: {
+				at: number;
+				hostname?: string;
+				path?: string;
+				referrer?: string | null;
+				bot?: boolean;
+			}[]
 		) {
 			const insert = db.prepare(
-				'INSERT INTO click (link_id, path, referrer, bot, created_at) VALUES (?, ?, ?, ?, ?)'
+				'INSERT INTO click (link_id, hostname, path, referrer, bot, created_at) VALUES (?, ?, ?, ?, ?, ?)'
 			);
 			const count = db.prepare(
-				'INSERT INTO click_count VALUES (?, ?, ?, ?, 1) ON CONFLICT DO UPDATE SET clicks = clicks + 1'
+				'INSERT INTO click_count VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT DO UPDATE SET clicks = clicks + 1'
 			);
+			const own = db
+				.prepare(
+					'SELECT hostname FROM domain JOIN link ON link.domain_id = domain.id WHERE link.id = ?'
+				)
+				.pluck()
+				.get(link) as string;
 			db.transaction(() => {
-				for (const { at, path = 'menu', referrer = null, bot = false } of clicks) {
-					insert.run(link, path, referrer, Number(bot), at);
+				for (const { at, hostname = own, path = 'menu', referrer = null, bot = false } of clicks) {
+					insert.run(link, hostname, path, referrer, Number(bot), at);
 					const site = referrer ? new URL(referrer).hostname : '';
-					if (!bot) count.run(link, Math.floor(at / 86_400_000), path, site);
+					if (!bot) count.run(link, Math.floor(at / 86_400_000), hostname, path, site);
 				}
 			})();
 		},

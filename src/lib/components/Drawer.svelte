@@ -45,7 +45,7 @@
 	{/if}
 	<Dialog.Portal>
 		<Dialog.Overlay>
-			{#snippet child({ props })}<div {...props} class="overlay shade"></div>{/snippet}
+			{#snippet child({ props })}<div {...props} class="overlay"></div>{/snippet}
 		</Dialog.Overlay>
 		<Dialog.Content>
 			{#snippet child({ props })}
@@ -168,27 +168,15 @@
 			transition: none;
 		}
 
-		.shade {
-			transition: opacity 0.2s ease-out;
-		}
-
 		.panel[data-ending-style] {
 			translate: var(--away);
 			opacity: var(--hidden);
-		}
-
-		.shade[data-ending-style] {
-			opacity: 0;
 		}
 
 		@starting-style {
 			.panel {
 				translate: var(--away);
 				opacity: var(--hidden);
-			}
-
-			.shade {
-				opacity: 0;
 			}
 		}
 	}

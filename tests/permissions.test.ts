@@ -155,6 +155,14 @@ const changes: Action[] = [
 		}
 	},
 	{
+		name: 'archive a link',
+		allowed: editors,
+		prepare: async () => {
+			const link = await addLink();
+			return (person) => person.submit(`/o/${slug}/links/${link}?/archive`);
+		}
+	},
+	{
 		name: 'delete a link',
 		allowed: editors,
 		prepare: async () => {

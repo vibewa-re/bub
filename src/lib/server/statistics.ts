@@ -34,17 +34,18 @@ export function linkStatistics(link: { id: string; createdAt: Date }, days: numb
 	}
 
 	const clicks = sql<number>`sum(${clickCount.clicks})`;
-	const paths = new Map<string, number>();
+	/** By address, such as `go.example.com/menu`. */
+	const addresses = new Map<string, number>();
 	let total = 0;
 	for (const row of db
-		.select({ day: clickCount.day, path: clickCount.path, clicks })
+		.select({ day: clickCount.day, hostname: clickCount.hostname, path: clickCount.path, clicks })
 		.from(clickCount)
 		.where(inPeriod)
-		.groupBy(clickCount.day, clickCount.path)
+		.groupBy(clickCount.day, clickCount.hostname, clickCount.path)
 		.all()) {
 		const bar = unit === 'day' ? row.day * DAY : startOfMonth(row.day);
 		add(bars, bar, row.clicks);
-		add(paths, row.path, row.clicks);
+		add(addresses, `${row.hostname}/${row.path}`, row.clicks);
 		total += row.clicks;
 	}
 
@@ -60,7 +61,7 @@ export function linkStatistics(link: { id: string; createdAt: Date }, days: numb
 		total,
 		unit,
 		bars: [...bars].map(([start, clicks]) => ({ start, clicks })),
-		paths,
+		addresses,
 		referrers: referrers.slice(0, MAX_REFERRERS),
 		otherReferrers: referrers.slice(MAX_REFERRERS).reduce((sum, { clicks }) => sum + clicks, 0)
 	} as const;

@@ -2,18 +2,21 @@
 	import { refreshAll } from '$app/navigation';
 	import Drawer from '#lib/components/Drawer.svelte';
 	import LinkForm from '#lib/components/LinkForm.svelte';
-	import type { LinkOptions } from '#lib/link-options.ts';
+	import type { LinkAddress, LinkOptions } from '#lib/link-options.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
 
 	let {
 		open = $bindable(false),
 		address,
+		domains,
 		link
 	}: {
 		open?: boolean;
 		/** The page of the link, which has the action that saves it. */
 		address: string;
-		link: { hostname: string; destination: string; paths: string[] } & LinkOptions;
+		/** Where it and its aliases can be. */
+		domains: { id: string; hostname: string }[];
+		link: { destination: string; addresses: LinkAddress[] } & LinkOptions;
 	} = $props();
 </script>
 
@@ -21,8 +24,13 @@
 	<LinkForm
 		action="{address}?/save"
 		submit="Save changes"
-		hostname={link.hostname}
-		initial={{ ...link, paths: link.paths.map((path) => path || '/') }}
+		{domains}
+		hostname={link.addresses[0].hostname}
+		initial={{
+			...link,
+			domain: link.addresses[0].domainId,
+			paths: link.addresses.map(({ domainId, path }) => ({ domain: domainId, path: path || '/' }))
+		}}
 		onsaved={async () => {
 			await refreshAll();
 			open = false;

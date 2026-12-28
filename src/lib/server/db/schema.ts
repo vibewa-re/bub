@@ -5,7 +5,8 @@ import {
 	primaryKey,
 	sqliteTable,
 	text,
-	uniqueIndex
+	uniqueIndex,
+	type AnySQLiteColumn
 } from 'drizzle-orm/sqlite-core';
 import { siteIconSources } from '../../site-icons';
 import { organization, user } from './auth.schema';
@@ -56,6 +57,13 @@ export const domain = sqliteTable(
 		hostname: text('hostname').notNull(),
 		/** When the organization proved that it owns the domain. Null until then. */
 		verifiedAt: integer('verified_at', { mode: 'timestamp_ms' }),
+		/**
+		 * The domain whose links and settings this one takes over. It then has no links of its own.
+		 * Never leads to a domain that is a mirror itself.
+		 */
+		mirrorOf: text('mirror_of').references((): AnySQLiteColumn => domain.id, {
+			onDelete: 'set null'
+		}),
 		notFoundMode: text('not_found_mode', { enum: ['default', 'html', 'cloak'] })
 			.notNull()
 			.default('default'),
@@ -90,6 +98,8 @@ export const link = sqliteTable(
 		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
 		/** Where visitors go once the link expired or is used up. Null means to the domain's page. */
 		expiredUrl: text('expired_url'),
+		/** Since when the link is turned off by hand. Its paths stay taken. Null while it isn't. */
+		archivedAt: integer('archived_at', { mode: 'timestamp_ms' }),
 		/** Null for links from before this was recorded, and once the account is deleted. */
 		createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
 		createdAt: createdAt()
@@ -98,7 +108,8 @@ export const link = sqliteTable(
 );
 
 /**
- * Every path a link answers to. Position 0 is the main path, the rest are aliases.
+ * Every path a link answers to. Position 0 is the main path, on the link's own domain. The rest
+ * are aliases, which can be on any domain of the organization.
  * Paths have no leading slash, so the domain's index link has the path ''.
  */
 export const linkPath = sqliteTable(
@@ -126,6 +137,8 @@ export const click = sqliteTable(
 		linkId: text('link_id')
 			.notNull()
 			.references(() => link.id, { onDelete: 'cascade' }),
+		/** Null for clicks from before aliases could be on other domains than their link. */
+		hostname: text('hostname'),
 		path: text('path').notNull(),
 		referrer: text('referrer'),
 		userAgent: text('user_agent'),
@@ -145,10 +158,13 @@ export const clickCount = sqliteTable(
 			.references(() => link.id, { onDelete: 'cascade' }),
 		/** In UTC, counted from 1970. */
 		day: integer('day').notNull(),
+		hostname: text('hostname').notNull(),
 		path: text('path').notNull(),
 		/** The site people came from, or '' if unknown. */
 		site: text('site').notNull(),
 		clicks: integer('clicks').notNull()
 	},
-	(table) => [primaryKey({ columns: [table.linkId, table.day, table.path, table.site] })]
+	(table) => [
+		primaryKey({ columns: [table.linkId, table.day, table.hostname, table.path, table.site] })
+	]
 );
