@@ -11,6 +11,12 @@
 	let mode = $state(untrack(() => data.notFound.mode));
 	let html = $state(untrack(() => data.notFound.html));
 	let url = $state(untrack(() => data.notFound.url));
+	// The button stands out once there is something to save.
+	let changed = $derived(
+		mode !== data.notFound.mode ||
+			(mode === 'html' && html !== data.notFound.html) ||
+			(mode === 'cloak' && url !== data.notFound.url)
+	);
 </script>
 
 <svelte:head>
@@ -26,7 +32,12 @@
 {/if}
 
 {#if data.verified}
-	<form class="form max-w-xl" method="post" action="?/save" {@attach saving('Domain saved')}>
+	<form
+		class="form max-w-xl"
+		method="post"
+		action="?/save"
+		{@attach saving('Domain saved', () => ({ mode, html, url } = data.notFound))}
+	>
 		<RadioGroup
 			legend="When a link doesn't exist"
 			name="mode"
@@ -56,7 +67,7 @@
 			</label>
 		{/if}
 		<p class="error" role="alert">{form?.message ?? ''}</p>
-		<button class="button">Save</button>
+		<button class={['button', !changed && 'quiet']}>Save</button>
 	</form>
 {/if}
 

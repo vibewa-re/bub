@@ -110,9 +110,9 @@
 		--away: 0 100%;
 		--hidden: 1;
 
-		inset: auto 0 0;
-		max-height: calc(100dvh - 2rem);
-		border-top-width: 1px;
+		/* Above the keyboard, where that covers the page. See keyboard.ts. */
+		inset: auto 0 var(--visible-bottom, 0px);
+		max-height: calc(var(--visible-height, 100dvh) - 2rem);
 		border-radius: 1rem 1rem 0 0;
 	}
 
@@ -127,6 +127,10 @@
 	.menu-body {
 		padding-top: 0;
 		padding-bottom: max(0.5rem, var(--safe-bottom));
+	}
+
+	.body :global(:is(input, textarea)) {
+		scroll-margin-block: 1rem;
 	}
 
 	@media (width >= 40rem) {

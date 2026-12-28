@@ -30,6 +30,11 @@
 	const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
 
 	let { total } = $derived(data.statistics);
+	let period = $derived(data.days ?? data.retentionDays);
+	let heading = $derived.by(() => {
+		if (total > 0) return `${total} ${total === 1 ? 'click' : 'clicks'}`;
+		return period ? `No clicks in the last ${period} days` : 'No clicks yet';
+	});
 </script>
 
 <svelte:head>
@@ -51,6 +56,7 @@
 		</h1>
 		<CopyButton
 			icon
+			text="Copy short link"
 			value={shortUrl(page.url.origin, data.link.hostname, data.link.paths[0])}
 			label={name}
 		/>
@@ -89,7 +95,7 @@
 	</div>
 	{#if data.org.canEdit}
 		<div class="flex gap-2.5">
-			<button class="button" type="button" onclick={() => (editing = true)}>
+			<button class="button quiet" type="button" onclick={() => (editing = true)}>
 				<Pencil />Edit
 			</button>
 			<ConfirmDialog title="Delete link" action="?/delete" done="Link deleted">
@@ -108,40 +114,46 @@
 </div>
 
 <section class="mt-5 grid gap-3 rounded-xl border border-line bg-field p-3 sm:p-5">
-	<h2>{total} {total === 1 ? 'click' : 'clicks'}</h2>
-	<nav class="flex flex-wrap gap-x-5 gap-y-1" aria-label="Period">
-		{#each periods as { days, label } (label)}
-			<a
-				class="tap font-medium decoration-2 not-hover:not-current:no-underline"
-				href="{resolve('/o/[org]/links/[link]', params)}{days ? `?days=${days}` : ''}"
-				aria-current={data.days === days ? 'true' : undefined}
-				data-sveltekit-reset="false"
-			>
-				{label}
-			</a>
-		{/each}
-	</nav>
-
-	<ClickChart unit={data.statistics.unit} bars={data.statistics.bars} />
-
-	<table class="table">
-		<thead>
-			<tr>
-				<th scope="col">Path</th>
-				<th scope="col">Clicks</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each data.statistics.paths as row (row.path)}
-				<tr class={{ 'text-faded': row.removed }}>
-					<td>/{row.path}{row.removed ? ' (removed)' : ''}</td>
-					<td>{row.clicks}</td>
-				</tr>
+	<h2>{heading}</h2>
+	<!-- Without any clicks at all, a shorter period has none either. -->
+	{#if total > 0 || data.days}
+		<nav class="flex flex-wrap gap-x-5 gap-y-1" aria-label="Period">
+			{#each periods as { days, label } (label)}
+				<a
+					class="tap font-medium decoration-2 not-hover:not-current:no-underline"
+					href="{resolve('/o/[org]/links/[link]', params)}{days ? `?days=${days}` : ''}"
+					aria-current={data.days === days ? 'true' : undefined}
+					data-sveltekit-reset="false"
+				>
+					{label}
+				</a>
 			{/each}
-		</tbody>
-	</table>
+		</nav>
+	{/if}
 
 	{#if total > 0}
+		<ClickChart unit={data.statistics.unit} bars={data.statistics.bars} />
+
+		<!-- A single path has all the clicks, which the heading already says. -->
+		{#if data.statistics.paths.length > 1}
+			<table class="table">
+				<thead>
+					<tr>
+						<th scope="col">Path</th>
+						<th scope="col">Clicks</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.statistics.paths as row (row.path)}
+						<tr class={{ 'text-faded': row.removed }}>
+							<td>/{row.path}{row.removed ? ' (removed)' : ''}</td>
+							<td>{row.clicks}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		{/if}
+
 		<table class="table">
 			<thead>
 				<tr>

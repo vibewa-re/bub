@@ -129,12 +129,12 @@
 	</section>
 	{#if !verified || reached === false}
 		<div class="flex flex-wrap gap-4">
-			<button class="button" disabled={submitting || probing}>
+			<button class={['button', verified && 'quiet']} disabled={submitting || probing}>
 				{submitting || probing ? 'Checking…' : 'Check again'}
 			</button>
 			{#if zone && (!verified || address)}
 				<a
-					class="button"
+					class="button quiet"
 					href="https://dash.cloudflare.com/?to=/:account/{zone}/dns/records"
 					target="_blank"
 					rel="noreferrer"

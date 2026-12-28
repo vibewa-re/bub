@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Globe from '@lucide/svelte/icons/globe';
 	import Link from '@lucide/svelte/icons/link';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import { enhance } from '$app/forms';
@@ -21,7 +22,7 @@
 <div class="title">
 	<h1>Domains</h1>
 	{#if data.org.canAdmin}
-		<FormDialog title="Add domain" onOpenChange={() => (message = undefined)}>
+		<FormDialog title="Add domain" short="Add" onOpenChange={() => (message = undefined)}>
 			<form class="form" method="post" {@attach enhance()}>
 				<label class="field">
 					Domain
@@ -45,19 +46,33 @@
 {#if data.domains.length > 0}
 	<ul class="rows">
 		{#each data.domains as domain (domain.id)}
-			<li>
+			<li class="flex-nowrap!">
+				<span
+					class="-mr-1 grid size-9 flex-none max-sm:hidden place-items-center rounded-lg border border-line bg-black text-faded"
+				>
+					<Globe class="size-5" />
+				</span>
 				{#if data.org.canAdmin}
 					<a
-						class="name"
+						class="name min-w-0 flex-1 text-ink no-underline hover:underline"
 						href={resolve('/o/[org]/domains/[domain]', { org: data.org.slug, domain: domain.id })}
 					>
 						{domain.hostname}
 					</a>
 				{:else}
-					<span class="name">{domain.hostname}</span>
+					<span class="name min-w-0 flex-1">{domain.hostname}</span>
 				{/if}
 				{#if domain.verified}
-					<Badge icon={Link} count={domain.links} label={domain.links === 1 ? 'link' : 'links'} />
+					<span class="relative">
+						<Badge
+							icon={Link}
+							count={domain.links}
+							label={domain.links === 1 ? 'link' : 'links'}
+							href={data.org.canAdmin
+								? resolve('/o/[org]/domains/[domain]', { org: data.org.slug, domain: domain.id })
+								: undefined}
+						/>
+					</span>
 				{:else}
 					<span class="badge text-yellow"><TriangleAlert />Not verified</span>
 				{/if}
@@ -66,5 +81,5 @@
 	</ul>
 	<Pagination {...data.paging} noun="domain" />
 {:else}
-	<p>No domains yet.</p>
+	<p class="rounded-xl border border-line bg-field px-4 py-8 text-center">No domains yet.</p>
 {/if}

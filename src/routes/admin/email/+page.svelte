@@ -217,7 +217,9 @@
 			</p>
 		{/if}
 		<p class="error" role="alert">{form?.message ?? ''}</p>
-		<button class="button" disabled={pending}>Send a code to {data.ownEmail}</button>
+		<button class={['button', data.sentTo && 'quiet']} disabled={pending}>
+			Send a code to {data.ownEmail}
+		</button>
 	</form>
 
 	{#if data.isOn}

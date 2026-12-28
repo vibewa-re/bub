@@ -33,6 +33,16 @@
 	];
 	let kept = $derived(String(data.settings.clickRetentionDays ?? 'forever'));
 	let keep = $state(untrack(() => kept));
+	let newAdmin = $state(untrack(() => form?.email ?? ''));
+
+	// A section's button stands out once there is something in that section to save.
+	let settingsChanged = $derived(
+		signupMode !== data.settings.signupMode ||
+			(signupMode === 'domains' && signupDomains !== data.settings.signupDomains.join(', ')) ||
+			allowCreation !== data.settings.allowOrganizationCreation ||
+			showGravatars !== data.settings.showGravatars
+	);
+
 	let deletesClicks = $derived(
 		keep !== 'forever' && (kept === 'forever' || Number(keep) < Number(kept))
 	);
@@ -45,7 +55,15 @@
 <AppShell>
 	<div class="title"><h1>Instance settings</h1></div>
 
-	<form class="form max-w-xl" method="post" action="?/save" {@attach saving('Settings saved')}>
+	<form
+		class="form max-w-xl"
+		method="post"
+		action="?/save"
+		{@attach saving(
+			'Settings saved',
+			() => (signupDomains = data.settings.signupDomains.join(', '))
+		)}
+	>
 		<RadioGroup
 			legend="Who can sign up"
 			name="signupMode"
@@ -88,7 +106,7 @@
 			</small>
 		</Checkbox>
 		<p class="error" role="alert">{form?.settingsMessage ?? ''}</p>
-		<button class="button">Save</button>
+		<button class={['button', !settingsChanged && 'quiet']}>Save settings</button>
 	</form>
 
 	<form
@@ -108,7 +126,9 @@
 			</small>
 		</div>
 		<p class="error" role="alert">{form?.iconsMessage ?? ''}</p>
-		<button class="button">Save</button>
+		<button class={['button', siteIcons === data.settings.siteIcons && 'quiet']}>
+			Save site icons
+		</button>
 	</form>
 
 	<section class="form mt-8 max-w-xl">
@@ -126,7 +146,9 @@
 				done="Click history saved"
 			>
 				{#snippet trigger(props)}
-					<button {...props} class="button">Save</button>
+					<button {...props} class={['button', keep === kept && 'quiet']}>
+						Save click history
+					</button>
 				{/snippet}
 				This deletes the clicks from more than {keep} days ago on every link of this instance, now and
 				from then on. Click totals drop accordingly. This can't be undone.
@@ -134,7 +156,7 @@
 		{:else}
 			<form method="post" action="?/clicks" {@attach saving('Click history saved')}>
 				<input type="hidden" name="keep" value={keep} />
-				<button class="button">Save</button>
+				<button class={['button', keep === kept && 'quiet']}>Save click history</button>
 			</form>
 		{/if}
 	</section>
@@ -182,10 +204,10 @@
 		<form class="form max-w-xl" method="post" action="?/add" {@attach enhance()}>
 			<label class="field">
 				Email of an existing account
-				<input type="email" name="email" value={form?.email ?? ''} autocomplete="off" required />
+				<input type="email" name="email" bind:value={newAdmin} autocomplete="off" required />
 			</label>
 			<p class="error" role="alert">{form?.message ?? ''}</p>
-			<button class="button"><Plus />Add administrator</button>
+			<button class={['button', !newAdmin && 'quiet']}><Plus />Add administrator</button>
 		</form>
 	</section>
 </AppShell>

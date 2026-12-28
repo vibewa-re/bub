@@ -51,7 +51,7 @@
 			{/snippet}
 		</Tooltip>
 		<DropdownMenu.Portal>
-			<DropdownMenu.Content class="menu w-40" align="end" sideOffset={4} preventScroll={false}>
+			<DropdownMenu.Content class="menu min-w-40" align="end" sideOffset={4} preventScroll={false}>
 				{#each actions as { icon: Icon, label, danger, run } (label)}
 					<DropdownMenu.Item
 						class={['menu-link cursor-pointer', danger && 'text-red']}

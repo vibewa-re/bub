@@ -114,7 +114,7 @@
 				creating = true;
 			}}
 		>
-			<Plus />New link
+			<Plus /><span>New <span class="max-sm:sr-only">link</span></span>
 		</a>
 	{/if}
 </div>
@@ -155,7 +155,7 @@
 		{:else if data.domains.length > 0}
 			<p>No links yet.</p>
 			{#if data.org.canEdit}
-				<button class="button" type="button" onclick={() => (creating = true)}>
+				<button class="button quiet" type="button" onclick={() => (creating = true)}>
 					<Plus />Create the first one
 				</button>
 			{/if}

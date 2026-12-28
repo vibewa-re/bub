@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -18,6 +19,11 @@
 			? 'That link has expired or was already used. Enter your new address again to get another.'
 			: (form?.emailMessage ?? '')
 	);
+	// A section's button stands out once there is something in that section to save.
+	let name = $state(untrack(() => data.name));
+	let newEmail = $state(untrack(() => form?.email ?? ''));
+	let newPassword = $state('');
+
 	let emailChanged = $derived(confirmation === 'changed' || form?.emailChanged);
 </script>
 
@@ -28,13 +34,18 @@
 <AppShell>
 	<div class="title"><h1>Account</h1></div>
 
-	<form class="form max-w-xl" method="post" action="?/name" {@attach saving('Name saved')}>
+	<form
+		class="form max-w-xl"
+		method="post"
+		action="?/name"
+		{@attach saving('Name saved', () => (name = data.name))}
+	>
 		<label class="field">
 			Name
-			<input name="name" value={data.name} autocomplete="name" required />
+			<input name="name" bind:value={name} autocomplete="name" required />
 		</label>
 		<p class="error" role="alert">{form?.nameMessage ?? ''}</p>
-		<button class="button">Save</button>
+		<button class={['button', name === data.name && 'quiet']}>Save name</button>
 	</form>
 
 	<form class="form mt-8 max-w-xl" method="post" action="?/email" {@attach enhance()}>
@@ -42,14 +53,14 @@
 		<p>Your address is <strong class="wrap-anywhere">{data.email}</strong>.</p>
 		<label class="field">
 			New email address
-			<input type="email" name="email" value={form?.email ?? ''} autocomplete="email" required />
+			<input type="email" name="email" bind:value={newEmail} autocomplete="email" required />
 		</label>
 		<label class="field">
 			Current password
 			<input type="password" name="password" autocomplete="current-password" required />
 		</label>
 		<p class="error" role="alert">{emailMessage}</p>
-		<button class="button">Change email address</button>
+		<button class={['button', !newEmail && 'quiet']}>Change email address</button>
 		<p role="status" class="wrap-anywhere">
 			{#if form?.sentTo}
 				We sent a link to <strong>{form.sentTo}</strong>. Open it within an hour, while logged in,
@@ -73,6 +84,7 @@
 			<input
 				type="password"
 				name="new"
+				bind:value={newPassword}
 				autocomplete="new-password"
 				minlength="8"
 				maxlength="128"
@@ -82,7 +94,7 @@
 			<small id="password-hint">At least 8 characters</small>
 		</label>
 		<p class="error" role="alert">{form?.passwordMessage ?? ''}</p>
-		<button class="button">Change password</button>
+		<button class={['button', !newPassword && 'quiet']}>Change password</button>
 		<p role="status">
 			{form?.passwordChanged ? 'Password changed. Your other devices have been logged out.' : ''}
 		</p>

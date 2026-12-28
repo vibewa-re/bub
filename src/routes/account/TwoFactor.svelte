@@ -67,7 +67,7 @@
 		</p>
 		<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
 			<button
-				class="button"
+				class="button quiet"
 				onclick={() => start({ title: 'New recovery codes', action: '?/replaceRecoveryCodes' })}
 			>
 				New recovery codes
@@ -93,7 +93,7 @@
 			password.
 		</p>
 		<button
-			class="button"
+			class="button quiet"
 			onclick={() =>
 				start({ title: 'Set up two-factor authentication', action: '?/setUpTwoFactor' })}
 		>

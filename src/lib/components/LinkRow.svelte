@@ -80,6 +80,7 @@
 			<span class="relative flex flex-none">
 				<CopyButton
 					icon
+					text="Copy short link"
 					value={shortUrl(page.url.origin, link.hostname, link.paths[0])}
 					label={name}
 				/>

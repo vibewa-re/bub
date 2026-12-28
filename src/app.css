@@ -129,7 +129,9 @@
 	}
 
 	.dialog {
-		@apply fixed top-1/2 left-1/2 z-10 grid max-h-[calc(100dvh-2rem)] w-[min(28rem,100vw-2rem)] -translate-1/2 gap-3 overflow-y-auto rounded-xl border border-line bg-surface p-5 text-ink shadow-2xl;
+		@apply fixed left-1/2 z-10 grid max-h-[calc(var(--visible-height,100dvh)-2rem)] w-[min(28rem,100vw-2rem)] -translate-1/2 gap-3 overflow-y-auto rounded-xl border border-line bg-surface p-5 text-ink shadow-2xl;
+		/* In the middle of what the keyboard leaves visible. See keyboard.ts. */
+		top: calc(100% - var(--visible-bottom, 0px) - var(--visible-height, 100%) / 2);
 	}
 
 	/* A square button with only a drawing in it. */
@@ -159,10 +161,10 @@
 	}
 
 	.rows {
-		@apply border-t border-line;
+		@apply overflow-hidden rounded-xl border border-line bg-field;
 
 		> li {
-			@apply flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line py-2.5;
+			@apply relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-3 py-2.5 last:border-b-0 sm:px-4;
 		}
 	}
 
@@ -171,8 +173,9 @@
 		@apply font-semibold wrap-anywhere;
 	}
 
+	/* The link covers the whole row. What else can be clicked lies on top of it. */
 	a.name {
-		@apply tap text-blue-soft;
+		@apply text-blue-soft after:absolute after:inset-0 hover:after:bg-white/3;
 	}
 
 	/* A name and a number per row. */

@@ -1,12 +1,21 @@
 <script lang="ts">
+	import Copy from '@lucide/svelte/icons/copy';
+	import Eye from '@lucide/svelte/icons/eye';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Shield from '@lucide/svelte/icons/shield';
+	import UserMinus from '@lucide/svelte/icons/user-minus';
+	import X from '@lucide/svelte/icons/x';
 	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import ActionMenu from '#lib/components/ActionMenu.svelte';
 	import CopyField from '#lib/components/CopyField.svelte';
+	import Drawer from '#lib/components/Drawer.svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
+	import UserAvatar from '#lib/components/UserAvatar.svelte';
 	import { saving } from '#lib/saving.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
 	import type { PageProps } from './$types';
@@ -16,12 +25,43 @@
 	const roles = ['viewer', 'editor', 'admin'].map((role) => ({ value: role, label: role }));
 
 	let invitedRole = $state('viewer');
-	const roleForms: Record<string, HTMLFormElement> = {};
 
-	// Waits for the choice to reach the form's hidden field.
-	async function changeRole(member: string) {
+	const roleIcons = { viewer: Eye, editor: Pencil, admin: Shield };
+
+	// What the menus send. The forms are outside of them, since a menu is gone once it is used.
+	let change = $state({ member: '', role: '' });
+	let changeForm = $state<HTMLFormElement>();
+	let cancelled = $state('');
+	let cancelForm = $state<HTMLFormElement>();
+
+	async function changeRole(member: string, role: string) {
+		change = { member, role };
 		await tick();
-		roleForms[member].requestSubmit();
+		changeForm?.requestSubmit();
+	}
+
+	async function cancelInvitation(id: string) {
+		cancelled = id;
+		await tick();
+		cancelForm?.requestSubmit();
+	}
+
+	let removed = $state({ id: '', name: '' });
+	let removing = $state(false);
+
+	let shownLink = $state('');
+	let showingLink = $state(false);
+
+	async function copyInvitation(id: string) {
+		const link = `${page.url.origin}/invite/${id}`;
+		try {
+			// The clipboard API only exists on HTTPS and localhost.
+			await navigator.clipboard.writeText(link);
+			toast('Invitation link copied');
+		} catch {
+			shownLink = link;
+			showingLink = true;
+		}
 	}
 
 	let inviting = $state(false);
@@ -38,6 +78,7 @@
 	{#if data.org.canAdmin}
 		<FormDialog
 			title="Invite someone"
+			short="Invite"
 			bind:open={inviting}
 			onOpenChange={() => (message = undefined)}
 		>
@@ -74,45 +115,38 @@
 
 <ul class="rows">
 	{#each data.members as member (member.id)}
-		<li>
-			<div class="grid min-w-0 wrap-anywhere">
-				<strong class="font-semibold">{member.name}</strong>
-				<span class="text-faded">{member.email}</span>
-			</div>
-			{#if data.org.canAdmin && !member.isSelf}
-				<div class="flex items-center gap-4">
-					<form
-						method="post"
-						action="?/role"
-						bind:this={roleForms[member.id]}
-						{@attach saving('Role changed')}
-					>
-						<input type="hidden" name="member" value={member.id} />
-						<Select
-							name="role"
-							label="Role of {member.name}"
-							options={roles}
-							value={member.role}
-							onValueChange={() => changeRole(member.id)}
-						/>
-					</form>
-					<ConfirmDialog
-						title="Remove member"
-						confirm="Remove"
-						action="?/remove"
-						done="Member removed"
-						fields={{ member: member.id }}
-					>
-						{#snippet trigger(props)}
-							<button {...props} class="text-button" aria-label="Remove {member.name}">
-								Remove
-							</button>
-						{/snippet}
-						<strong>{member.name}</strong> will lose access to {data.org.name}.
-					</ConfirmDialog>
+		<li class="flex-nowrap!">
+			<div class="flex min-w-0 flex-1 items-center gap-3">
+				<UserAvatar class="size-9" name={member.name} src={member.avatar} />
+				<div class="grid min-w-0 leading-snug wrap-anywhere">
+					<strong class="font-semibold">{member.name}</strong>
+					<span class="text-sm text-faded">{member.email}</span>
 				</div>
-			{:else}
-				<span>{member.role}</span>
+			</div>
+			<span class="text-sm text-faded">{member.role}</span>
+			{#if data.org.canAdmin && !member.isSelf}
+				<ActionMenu
+					label="Actions for {member.name}"
+					title={member.name}
+					actions={[
+						...(['viewer', 'editor', 'admin'] as const)
+							.filter((role) => role !== member.role)
+							.map((role) => ({
+								icon: roleIcons[role],
+								label: `Make ${role}`,
+								run: () => void changeRole(member.id, role)
+							})),
+						{
+							icon: UserMinus,
+							label: 'Remove',
+							danger: true,
+							run: () => {
+								removed = member;
+								removing = true;
+							}
+						}
+					]}
+				/>
 			{/if}
 		</li>
 	{/each}
@@ -125,23 +159,61 @@
 		<p>Each link works for 7 days, and only for its recipient.</p>
 		<ul class="rows">
 			{#each data.invitations as invitation (invitation.id)}
-				<li>
-					<div class="grid min-w-0 wrap-anywhere">
+				<li class="flex-nowrap!">
+					<div class="grid min-w-0 leading-snug wrap-anywhere">
 						<strong class="font-semibold">{invitation.email}</strong>
-						<span class="text-faded">{invitation.role}</span>
+						<span class="text-sm text-faded">{invitation.role}</span>
 					</div>
-					<form method="post" action="?/cancel" {@attach saving('Invitation cancelled')}>
-						<input type="hidden" name="invitation" value={invitation.id} />
-						<button class="text-button" aria-label="Cancel invitation for {invitation.email}">
-							Cancel
-						</button>
-					</form>
-					<CopyField
-						value="{page.url.origin}/invite/{invitation.id}"
-						label="Invitation link for {invitation.email}"
+					<ActionMenu
+						label="Actions for the invitation of {invitation.email}"
+						title={invitation.email}
+						actions={[
+							{ icon: Copy, label: 'Copy link', run: () => void copyInvitation(invitation.id) },
+							{
+								icon: X,
+								label: 'Cancel invitation',
+								danger: true,
+								run: () => void cancelInvitation(invitation.id)
+							}
+						]}
 					/>
 				</li>
 			{/each}
 		</ul>
 	</section>
+{/if}
+
+{#if data.org.canAdmin}
+	<form
+		method="post"
+		action="?/role"
+		hidden
+		bind:this={changeForm}
+		{@attach saving('Role changed')}
+	>
+		<input type="hidden" name="member" value={change.member} />
+		<input type="hidden" name="role" value={change.role} />
+	</form>
+	<form
+		method="post"
+		action="?/cancel"
+		hidden
+		bind:this={cancelForm}
+		{@attach saving('Invitation cancelled')}
+	>
+		<input type="hidden" name="invitation" value={cancelled} />
+	</form>
+	<ConfirmDialog
+		title="Remove member"
+		confirm="Remove"
+		action="?/remove"
+		done="Member removed"
+		fields={{ member: removed.id }}
+		bind:open={removing}
+	>
+		<strong>{removed.name}</strong> will lose access to {data.org.name}.
+	</ConfirmDialog>
+	<Drawer title="Invitation link" bind:open={showingLink}>
+		<CopyField value={shownLink} label="Invitation link" />
+	</Drawer>
 {/if}

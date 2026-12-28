@@ -1,9 +1,13 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { saving } from '#lib/saving.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
+
+	// The button stands out once there is something to save.
+	let name = $state(untrack(() => data.org.name));
 
 	const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 </script>
@@ -18,14 +22,14 @@
 	class="form max-w-xl"
 	method="post"
 	action="?/rename"
-	{@attach saving('Organization renamed')}
+	{@attach saving('Organization renamed', () => (name = data.org.name))}
 >
 	<label class="field">
 		Name
-		<input name="name" value={data.org.name} autocomplete="organization" maxlength="100" required />
+		<input name="name" bind:value={name} autocomplete="organization" maxlength="100" required />
 	</label>
 	<p class="error" role="alert">{form?.message ?? ''}</p>
-	<button class="button">Save</button>
+	<button class={['button', name === data.org.name && 'quiet']}>Save name</button>
 </form>
 
 <div class="mt-8">

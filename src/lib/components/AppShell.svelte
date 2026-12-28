@@ -5,7 +5,7 @@
 	import Settings from '@lucide/svelte/icons/settings';
 	import User from '@lucide/svelte/icons/user';
 	import X from '@lucide/svelte/icons/x';
-	import { tick, type Snippet } from 'svelte';
+	import { onMount, tick, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { BitsConfig, Dialog, DropdownMenu, Tooltip } from 'bits-ui';
 	import { onNavigate } from '$app/navigation';
@@ -13,6 +13,7 @@
 	import { page } from '$app/state';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import UserAvatar from '#lib/components/UserAvatar.svelte';
+	import { avoidKeyboard } from '#lib/keyboard.ts';
 
 	let { top, nav, children }: { top?: Snippet; nav?: Snippet; children: Snippet } = $props();
 
@@ -21,6 +22,8 @@
 	let logout = $state<HTMLFormElement>();
 
 	let account = $derived(page.data.account);
+
+	onMount(avoidKeyboard);
 
 	const current = (matches: boolean | undefined) => (matches ? 'page' : undefined);
 

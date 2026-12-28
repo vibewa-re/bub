@@ -90,7 +90,7 @@
 		</ul>
 	{/if}
 	{#if supported}
-		<FormDialog title="Add passkey" bind:open onOpenChange={() => (message = '')}>
+		<FormDialog title="Add passkey" quiet bind:open onOpenChange={() => (message = '')}>
 			<form class="form" method="post" action="?/addPasskey" {@attach add}>
 				<label class="field">
 					Current password
