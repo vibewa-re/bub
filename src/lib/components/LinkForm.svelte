@@ -58,6 +58,11 @@
 	/** The main address that the link had when the form opened. */
 	const address = untrack(() => `${hostname}/${paths[0].path.replace(/^\/+/, '')}`);
 
+	function addAlias() {
+		// On an existing link it stays where it is, so it can keep the old address when the link moves.
+		paths.push(hostname === undefined ? { path: '' } : { domain, path: '' });
+	}
+
 	/** 32 characters that are hard to mix up. */
 	const alphabet = 'abcdefghijkmnpqrstuvwxyz23456789';
 	function randomPath() {
@@ -168,7 +173,7 @@
 			<button
 				class="text-button text-sm text-faded hover:text-ink"
 				type="button"
-				onclick={() => paths.push({ path: '' })}
+				onclick={addAlias}
 			>
 				<Plus />Add alias
 			</button>

@@ -63,7 +63,8 @@ async function rows(target: string): Promise<string[]> {
 test.each([
 	['example.com:8080/a', 'https://example.com:8080/a'],
 	['tel:5550100', 'tel:5550100'],
-	['mailto:hi@example.com', 'mailto:hi@example.com']
+	['mailto:hi@example.com', 'mailto:hi@example.com'],
+	['mailto:123@example.com', 'mailto:123@example.com']
 ])('typing %s means %s', (typed, meant) => {
 	expect(completeUrl(typed)).toBe(meant);
 });

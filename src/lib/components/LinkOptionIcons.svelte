@@ -27,6 +27,8 @@
 		const { state, maxUses, uses, startsAt, expiresAt } = link;
 		const start = startsAt && moment.format(startsAt);
 		const end = expiresAt && moment.format(expiresAt);
+		// Not from the state, which for an archived link says nothing about this.
+		const ended = expiresAt && expiresAt <= new Date();
 		return [
 			link.hasPassword && {
 				icon: Lock,
@@ -46,8 +48,8 @@
 				},
 			end && {
 				icon: CalendarX,
-				label: `${state === 'expired' ? 'Expired' : 'Expires'} ${end}`,
-				text: `${state === 'expired' ? 'Stopped' : 'Stops'} working on ${end}`
+				label: `${ended ? 'Expired' : 'Expires'} ${end}`,
+				text: `${ended ? 'Stopped' : 'Stops'} working on ${end}`
 			},
 			labels && link.indexable && { icon: Search, label: 'In search engines', text: '' }
 		].filter((option) => typeof option === 'object' && option !== null);

@@ -1,8 +1,10 @@
 /** Adds the scheme to an address typed without one, because it nearly always is this one. */
 export function completeUrl(input: string): string {
 	const typed = input.trim();
-	// A number after the colon is a port, except in a phone number.
-	return typed && !/^(tel:|[a-z][a-z\d+.-]*:(?!\d))/i.test(typed) ? `https://${typed}` : input;
+	// A number after the colon is a port, except in a phone number or an email address.
+	return typed && !/^(tel:|mailto:|[a-z][a-z\d+.-]*:(?!\d))/i.test(typed)
+		? `https://${typed}`
+		: input;
 }
 
 /** Whether an address opens in the browser, unlike an email address or a phone number. */
