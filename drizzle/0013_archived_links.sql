@@ -1,0 +1,1 @@
+ALTER TABLE `link` ADD `archived_at` integer;

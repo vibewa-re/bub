@@ -1,20 +1,16 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { and, asc, eq, isNotNull } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { requireMember, requireUser } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain } from '#lib/server/db/schema.ts';
+import { canHoldLinks, listDomains } from '#lib/server/domains.ts';
 import { text } from '#lib/server/form.ts';
 import { readLinkForm, saveLink } from '#lib/server/links.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = (event) => {
 	const org = requireMember(event, 'editor');
-	const domains = db
-		.select({ id: domain.id, hostname: domain.hostname })
-		.from(domain)
-		.where(and(eq(domain.organizationId, org.id), isNotNull(domain.verifiedAt)))
-		.orderBy(asc(domain.hostname))
-		.all();
+	const domains = listDomains(org.id);
 	if (domains.length === 0) redirect(303, `/o/${org.slug}/domains`);
 	return { domains };
 };
@@ -34,13 +30,7 @@ export const actions: Actions = {
 		const owned = db
 			.select({ id: domain.id })
 			.from(domain)
-			.where(
-				and(
-					eq(domain.id, values.domain),
-					eq(domain.organizationId, org.id),
-					isNotNull(domain.verifiedAt)
-				)
-			)
+			.where(and(eq(domain.id, values.domain), canHoldLinks(org.id)))
 			.get();
 		if (!owned) return fail(400, { message: 'Choose a domain.', values });
 

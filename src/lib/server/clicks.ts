@@ -11,7 +11,7 @@ import { siteOf } from '#lib/server/sites.ts';
  */
 export function recordClick(
 	linkId: string,
-	path: string,
+	{ hostname, path }: { hostname: string; path: string },
 	headers: Headers,
 	referrer = headers.get('referer')
 ) {
@@ -20,18 +20,25 @@ export function recordClick(
 	const bot = isBot(userAgent);
 
 	db.transaction((tx) => {
-		tx.insert(click).values({ linkId, path, referrer, userAgent, bot, createdAt }).run();
+		tx.insert(click).values({ linkId, hostname, path, referrer, userAgent, bot, createdAt }).run();
 		if (bot) return;
 		tx.insert(clickCount)
 			.values({
 				linkId,
 				day: Math.floor(createdAt.getTime() / DAY),
+				hostname,
 				path,
 				site: siteOf(referrer),
 				clicks: 1
 			})
 			.onConflictDoUpdate({
-				target: [clickCount.linkId, clickCount.day, clickCount.path, clickCount.site],
+				target: [
+					clickCount.linkId,
+					clickCount.day,
+					clickCount.hostname,
+					clickCount.path,
+					clickCount.site
+				],
 				set: { clicks: sql`${clickCount.clicks} + 1` }
 			})
 			.run();

@@ -9,10 +9,13 @@ export type LinkOptions = {
 	expiredUrl: string | null;
 };
 
+/** One of the places where a link can be opened. */
+export type LinkAddress = { domainId: string; hostname: string; path: string };
+
 /** Whoever made a link. Has a picture only if the instance shows them. */
 export type Creator = { name: string; avatar?: string };
 
-export type LinkState = 'active' | 'scheduled' | 'expired' | 'used up';
+export type LinkState = 'active' | 'archived' | 'scheduled' | 'expired' | 'used up';
 
 /** Whether a link worked once but doesn't anymore. */
 export const isOver = (state: LinkState) => state === 'expired' || state === 'used up';

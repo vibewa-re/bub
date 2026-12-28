@@ -1,13 +1,11 @@
 <script lang="ts">
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import CalendarX from '@lucide/svelte/icons/calendar-x';
-	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
 	import Gauge from '@lucide/svelte/icons/gauge';
 	import Lock from '@lucide/svelte/icons/lock';
 	import Search from '@lucide/svelte/icons/search';
 	import Tooltip from '#lib/components/Tooltip.svelte';
 	import { isOver, type LinkOptions, type LinkState } from '#lib/link-options.ts';
-	import { shortenUrl } from '#lib/web-url.ts';
 
 	let {
 		link,
@@ -19,13 +17,18 @@
 	} = $props();
 
 	const moment = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' });
-	const names = { scheduled: 'Scheduled', expired: 'Expired', 'used up': 'Used up' };
+	const names = {
+		scheduled: 'Scheduled',
+		expired: 'Expired',
+		'used up': 'Used up'
+	};
 
 	let options = $derived.by(() => {
 		const { state, maxUses, uses, startsAt, expiresAt } = link;
-		const then = link.expiredUrl ? `, then leads to ${shortenUrl(link.expiredUrl)}` : '';
 		const start = startsAt && moment.format(startsAt);
 		const end = expiresAt && moment.format(expiresAt);
+		// Not from the state, which for an archived link says nothing about this.
+		const ended = expiresAt && expiresAt <= new Date();
 		return [
 			link.hasPassword && {
 				icon: Lock,
@@ -35,7 +38,7 @@
 			maxUses !== null && {
 				icon: Gauge,
 				label: `${uses} of ${maxUses} uses`,
-				text: `Stops working after ${maxUses} ${maxUses === 1 ? 'use' : 'uses'}${then}. Used ${uses} of ${maxUses} so far.`
+				text: `Stops working after ${maxUses} ${maxUses === 1 ? 'use' : 'uses'}. Used ${uses} of ${maxUses} so far.`
 			},
 			start &&
 				state === 'scheduled' && {
@@ -45,22 +48,17 @@
 				},
 			end && {
 				icon: CalendarX,
-				label: `${state === 'expired' ? 'Expired' : 'Expires'} ${end}`,
-				text: `${state === 'expired' ? 'Stopped' : 'Stops'} working on ${end}${then}`
+				label: `${ended ? 'Expired' : 'Expires'} ${end}`,
+				text: `${ended ? 'Stopped' : 'Stops'} working on ${end}`
 			},
-			labels &&
-				link.expiredUrl && {
-					icon: CornerDownRight,
-					label: `Then ${shortenUrl(link.expiredUrl)}`,
-					text: ''
-				},
 			labels && link.indexable && { icon: Search, label: 'In search engines', text: '' }
 		].filter((option) => typeof option === 'object' && option !== null);
 	});
 </script>
 
-<!-- Whether a link works comes first, in words. The icons say why. -->
-{#if link.state !== 'active'}
+<!-- Whether a link works comes first, in words. The icons say why.
+     An archived link shows that in place of its site's icon instead. -->
+{#if link.state !== 'active' && link.state !== 'archived'}
 	<span
 		class={[
 			'flex-none rounded-md px-1.5 py-0.5 text-xs font-semibold',

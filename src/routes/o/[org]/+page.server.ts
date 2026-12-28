@@ -1,20 +1,27 @@
 import {
 	and,
-	asc,
 	count as rowCount,
 	desc,
 	eq,
 	exists,
-	inArray,
-	isNotNull,
 	or,
 	sql,
+	type SQL,
 	type SQLWrapper
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import { requireMember } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
 import { clickCount, domain, link, linkPath, user } from '#lib/server/db/schema.ts';
-import { creatorColumns, creatorOf, linkOptions, linkState } from '#lib/server/links.ts';
+import { listDomains } from '#lib/server/domains.ts';
+import {
+	addressesOf,
+	creatorColumns,
+	creatorOf,
+	linkOptions,
+	linkState
+} from '#lib/server/links.ts';
+import { avatarUrl } from '#lib/server/gravatar.ts';
 import { paginate } from '#lib/server/paging.ts';
 import type { PageServerLoad } from './$types';
 
@@ -22,9 +29,11 @@ export const load: PageServerLoad = (event) => {
 	const org = requireMember(event);
 	const search = event.url.searchParams.get('q')?.trim() ?? '';
 	const hostname = event.url.searchParams.get('domain') ?? '';
+	const creator = event.url.searchParams.get('creator') ?? '';
 	const found = and(
 		eq(domain.organizationId, org.id),
-		hostname ? eq(domain.hostname, hostname) : undefined,
+		hostname ? hasAddress(eq(pathDomain.hostname, hostname)) : undefined,
+		creator ? eq(link.createdBy, creator) : undefined,
 		search ? matches(search) : undefined
 	);
 
@@ -39,10 +48,10 @@ export const load: PageServerLoad = (event) => {
 	const rows = db
 		.select({
 			id: link.id,
-			hostname: domain.hostname,
 			destination: link.destination,
 			...linkOptions,
 			...creatorColumns,
+			archivedAt: link.archivedAt,
 			createdAt: link.createdAt,
 			clicks: sql<number>`(select coalesce(sum(${clickCount.clicks}), 0) from ${clickCount} where ${eq(clickCount.linkId, link.id)})`
 		})
@@ -55,47 +64,58 @@ export const load: PageServerLoad = (event) => {
 		.offset(paging.offset)
 		.all();
 
-	const paths = Map.groupBy(
-		db
-			.select({ linkId: linkPath.linkId, path: linkPath.path })
-			.from(linkPath)
-			.where(
-				inArray(
-					linkPath.linkId,
-					rows.map(({ id }) => id)
-				)
-			)
-			.orderBy(asc(linkPath.position))
-			.all(),
-		({ linkId }) => linkId
-	);
+	const addresses = addressesOf(rows.map(({ id }) => id));
 	const links = rows.map(({ creatorId, creatorName, ...row }) => ({
 		...row,
 		creator: creatorOf({ creatorId, creatorName }),
 		state: linkState(row),
-		/** The main path comes first, then the aliases. */
-		paths: paths.get(row.id)?.map(({ path }) => path) ?? ['']
+		addresses: addresses.get(row.id) ?? []
 	}));
 
-	const domains = db
-		.select({ id: domain.id, hostname: domain.hostname })
-		.from(domain)
-		.where(and(eq(domain.organizationId, org.id), isNotNull(domain.verifiedAt)))
-		.orderBy(asc(domain.hostname))
-		.all();
-	return { links, search, hostname, paging, domains };
+	/** Everyone who made one of the links, also those who left since. */
+	const creators = db
+		.selectDistinct({ id: user.id, name: user.name })
+		.from(link)
+		.innerJoin(domain, eq(domain.id, link.domainId))
+		.innerJoin(user, eq(user.id, link.createdBy))
+		.where(eq(domain.organizationId, org.id))
+		.orderBy(sql`lower(${user.name})`, user.id)
+		.all()
+		.map(({ id, name }) => ({ id, name, avatar: avatarUrl(id) }));
+
+	return { links, search, hostname, creator, creators, paging, domains: listDomains(org.id) };
 };
 
-/** Finds text in a link's destination, or in its address on the short domain with any of its paths. */
+/** The domain that a path is on, which for an alias can be another one than its link's. */
+const pathDomain = alias(domain, 'path_domain');
+
+/** Whether any of a link's addresses, the main one or an alias, meets a condition. */
+const hasAddress = (condition: SQL) =>
+	exists(
+		db
+			.select({ linkId: linkPath.linkId })
+			.from(linkPath)
+			.innerJoin(pathDomain, eq(pathDomain.id, linkPath.domainId))
+			.where(and(eq(linkPath.linkId, link.id), condition))
+	);
+
+/** Finds text in a link's destination, or in any of its addresses, also those on mirrors. */
 function matches(search: string) {
-	const address = sql`${domain.hostname} || '/' || ${linkPath.path}`;
+	const text = readable(search);
+	const mirror = alias(domain, 'mirror');
+	const mirrored = db
+		.select({ id: mirror.id })
+		.from(mirror)
+		.where(
+			and(
+				eq(mirror.mirrorOf, pathDomain.id),
+				contains(sql`${mirror.hostname} || '/' || ${linkPath.path}`, text)
+			)
+		);
 	return or(
 		contains(link.destination, search),
-		exists(
-			db
-				.select({ linkId: linkPath.linkId })
-				.from(linkPath)
-				.where(and(eq(linkPath.linkId, link.id), contains(address, readable(search))))
+		hasAddress(
+			or(contains(sql`${pathDomain.hostname} || '/' || ${linkPath.path}`, text), exists(mirrored))!
 		)
 	);
 }

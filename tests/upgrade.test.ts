@@ -58,8 +58,15 @@ test('clicks from before bots were recognized are sorted and counted when bub st
 			[browser, 0]
 		]);
 		expect(bub.db.prepare('SELECT * FROM click_count ORDER BY day').all()).toEqual([
-			{ link_id: 'link', day: 0, path: 'menu', site: 'example.org', clicks: 2 },
-			{ link_id: 'link', day: 1, path: 'menu', site: '', clicks: 1 }
+			{
+				link_id: 'link',
+				day: 0,
+				hostname: 'go.localhost',
+				path: 'menu',
+				site: 'example.org',
+				clicks: 2
+			},
+			{ link_id: 'link', day: 1, hostname: 'go.localhost', path: 'menu', site: '', clicks: 1 }
 		]);
 	} finally {
 		await bub.stop();

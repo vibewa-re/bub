@@ -64,7 +64,8 @@ export async function serveShortDomain(event: RequestEvent, hostname: string): P
 		}
 	}
 
-	if (method === 'GET') recordClick(target.id, path, event.request.headers);
+	if (method === 'GET')
+		recordClick(target.id, { hostname: site.hostname, path }, event.request.headers);
 	return redirectTo(target);
 }
 
@@ -94,7 +95,12 @@ async function unlock(
 	const closed = answerIfClosed(site, target);
 	if (closed) return closed;
 
-	recordClick(target.id, path, event.request.headers, referrer || null);
+	recordClick(
+		target.id,
+		{ hostname: site.hostname, path },
+		event.request.headers,
+		referrer || null
+	);
 	const response = redirectTo(target);
 	response.headers.set('set-cookie', unlockCookie(link));
 	return response;
@@ -111,7 +117,8 @@ function findLink(domainId: string, path: string) {
 			uses: link.uses,
 			startsAt: link.startsAt,
 			expiresAt: link.expiresAt,
-			expiredUrl: link.expiredUrl
+			expiredUrl: link.expiredUrl,
+			archivedAt: link.archivedAt
 		})
 		.from(linkPath)
 		.innerJoin(link, eq(link.id, linkPath.linkId))
@@ -147,12 +154,15 @@ function notFound(site: Site): Response {
 	return page(defaultNotFound);
 }
 
+/** The domain that answers for a hostname. For a mirror, that is the one it mirrors. */
 function findSite(hostname: string) {
-	return db
+	const found = db
 		.select()
 		.from(domain)
 		.where(and(eq(domain.hostname, hostname), isNotNull(domain.verifiedAt)))
 		.get();
+	if (!found?.mirrorOf) return found;
+	return db.select().from(domain).where(eq(domain.id, found.mirrorOf)).get();
 }
 
 /** Keeps strangers from pointing domains here just to use up the server's certificate quota. */

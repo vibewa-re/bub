@@ -5,6 +5,7 @@ import { requireMember } from '#lib/server/access.ts';
 import { cloudflareZone } from '#lib/server/cloudflare.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain } from '#lib/server/db/schema.ts';
+import { checkMirror, hasLinks, listDomains, mirrorsOf, readMirror } from '#lib/server/domains.ts';
 import { text } from '#lib/server/form.ts';
 import { parseWebUrl } from '#lib/server/links.ts';
 import { checkOwnership, isLocal, ownershipRecord } from '#lib/server/ownership.ts';
@@ -24,10 +25,15 @@ function requireDomain(event: Pick<RequestEvent, 'locals' | 'params'>) {
 }
 
 export const load: PageServerLoad = (event) => {
-	const { domain: found } = requireDomain(event);
+	const { org, domain: found } = requireDomain(event);
 	return {
 		hostname: found.hostname,
 		verified: found.verifiedAt !== null,
+		mirrorOf: found.mirrorOf,
+		mirrors: mirrorsOf(found.id),
+		hasLinks: hasLinks(found.id),
+		/** What the domain can mirror. */
+		mirrorable: listDomains(org.id).filter(({ id }) => id !== found.id),
 		setup: isLocal(found.hostname)
 			? null
 			: {
@@ -61,8 +67,18 @@ export const actions: Actions = {
 		db.update(domain).set({ verifiedAt: new Date() }).where(eq(domain.id, found.id)).run();
 	},
 	save: async (event) => {
-		const { domain: found } = requireDomain(event);
+		const { org, domain: found } = requireDomain(event);
 		const data = await event.request.formData();
+
+		const mirrorOf = readMirror(data);
+		if (mirrorOf) {
+			const problem = checkMirror(org.id, mirrorOf, found.id);
+			if (problem) return fail(400, { message: problem });
+			// The page for missing links comes from the other domain too. Its own stays for later.
+			update({ mirrorOf });
+			return;
+		}
+
 		const mode = text(data, 'mode');
 
 		if (mode === 'html') {
@@ -78,7 +94,10 @@ export const actions: Actions = {
 		}
 
 		function update(values: Partial<typeof domain.$inferInsert>) {
-			db.update(domain).set(values).where(eq(domain.id, found.id)).run();
+			db.update(domain)
+				.set({ ...(mirrorOf === null && { mirrorOf }), ...values })
+				.where(eq(domain.id, found.id))
+				.run();
 		}
 	},
 	delete: (event) => {

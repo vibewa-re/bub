@@ -1,9 +1,12 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { requireMember, type Role } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
-import { domain, link, linkPath, user } from '#lib/server/db/schema.ts';
+import { domain, link, user } from '#lib/server/db/schema.ts';
+import { listDomains } from '#lib/server/domains.ts';
+import { text } from '#lib/server/form.ts';
 import {
+	addressesOf,
 	creatorColumns,
 	creatorOf,
 	linkOptions,
@@ -23,6 +26,7 @@ function requireLink(event: Pick<RequestEvent, 'locals' | 'params'>, atLeast?: R
 			domainId: link.domainId,
 			destination: link.destination,
 			...linkOptions,
+			archivedAt: link.archivedAt,
 			createdAt: link.createdAt,
 			...creatorColumns,
 			hostname: domain.hostname
@@ -37,27 +41,26 @@ function requireLink(event: Pick<RequestEvent, 'locals' | 'params'>, atLeast?: R
 }
 
 export const load: PageServerLoad = (event) => {
-	const found = requireLink(event).link;
+	const { org, link: found } = requireLink(event);
 
-	const paths = db
-		.select({ path: linkPath.path })
-		.from(linkPath)
-		.where(eq(linkPath.linkId, found.id))
-		.orderBy(asc(linkPath.position))
-		.all()
-		.map(({ path }) => path);
+	const addresses = addressesOf([found.id]).get(found.id) ?? [];
 
 	const requested = event.url.searchParams.get('days');
 	const days = requested === '7' || requested === '30' ? Number(requested) : null;
 	const statistics = linkStatistics(found, days);
 
+	const current = addresses.map(({ hostname, path }) => `${hostname}/${path}`);
 	// Clicks outlive their path, so paths that were removed still get a row.
-	const removed = [...statistics.paths.keys()].filter((path) => !paths.includes(path));
+	const removed = [...statistics.addresses.keys()].filter((address) => !current.includes(address));
+	const all = [...current, ...removed];
+	// The domain only matters once there are several.
+	const start = `${found.hostname}/`;
+	const sameDomain = all.every((address) => address.startsWith(start));
 	return {
+		domains: org.canEdit ? listDomains(org.id) : [],
 		days,
 		retentionDays: getSettings().clickRetentionDays,
 		link: {
-			hostname: found.hostname,
 			destination: found.destination,
 			indexable: found.indexable,
 			hasPassword: found.hasPassword,
@@ -69,26 +72,38 @@ export const load: PageServerLoad = (event) => {
 			state: linkState(found),
 			createdAt: found.createdAt,
 			creator: creatorOf(found),
-			paths
+			addresses
 		},
 		statistics: {
 			...statistics,
-			paths: [...paths, ...removed].map((path, index) => ({
-				path,
-				clicks: statistics.paths.get(path) ?? 0,
-				removed: index >= paths.length
+			sameDomain,
+			addresses: all.map((address, index) => ({
+				label: sameDomain ? address.slice(found.hostname.length) : address,
+				clicks: statistics.addresses.get(address) ?? 0,
+				removed: index >= current.length
 			}))
 		}
 	};
 };
 
+function setArchived(event: RequestEvent, archivedAt: Date | null) {
+	const { link: found } = requireLink(event, 'editor');
+	db.update(link).set({ archivedAt }).where(eq(link.id, found.id)).run();
+}
+
 export const actions: Actions = {
 	save: async (event) => {
-		const { link: found } = requireLink(event, 'editor');
-		const values = readLinkForm(await event.request.formData());
-		const failure = await saveLink(found.domainId, { linkId: found.id }, values);
+		const { org, link: found } = requireLink(event, 'editor');
+		const data = await event.request.formData();
+		const domainId = text(data, 'domain') || found.domainId;
+		if (domainId !== found.domainId && !listDomains(org.id).some(({ id }) => id === domainId)) {
+			return fail(400, { message: 'Choose a domain that can have links.' });
+		}
+		const failure = await saveLink(domainId, { linkId: found.id }, readLinkForm(data));
 		if (failure) return fail(failure.status ?? 400, { message: failure.message });
 	},
+	archive: (event) => setArchived(event, new Date()),
+	unarchive: (event) => setArchived(event, null),
 	delete: (event) => {
 		const { org, link: found } = requireLink(event, 'editor');
 		db.delete(link).where(eq(link.id, found.id)).run();

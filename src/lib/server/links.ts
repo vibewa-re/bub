@@ -1,8 +1,9 @@
 import { hashPassword } from 'better-auth/crypto';
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { domain, link, linkPath, user } from '#lib/server/db/schema.ts';
-import type { Creator, LinkState } from '#lib/link-options.ts';
+import { click, domain, link, linkPath, user } from '#lib/server/db/schema.ts';
+import type { Creator, LinkAddress, LinkState } from '#lib/link-options.ts';
+import { canHoldLinks } from '#lib/server/domains.ts';
 import { text } from '#lib/server/form.ts';
 import { avatarUrl } from '#lib/server/gravatar.ts';
 
@@ -10,6 +11,18 @@ import { avatarUrl } from '#lib/server/gravatar.ts';
 export function parseWebUrl(input: string): string | null {
 	const url = URL.parse(input.trim());
 	return url && (url.protocol === 'https:' || url.protocol === 'http:') ? url.href : null;
+}
+
+/** Returns where a link can lead, which can also be an email address or a phone number, or null. */
+function parseDestination(input: string): string | null {
+	const url = URL.parse(input.trim());
+	if (url?.protocol === 'mailto:') {
+		return url.pathname || url.search ? url.href.replaceAll(' ', '%20') : null;
+	}
+	if (url?.protocol === 'tel:') {
+		return /\d/.test(url.pathname) ? url.href.replaceAll(/ |%20/g, '') : null;
+	}
+	return parseWebUrl(input);
 }
 
 const MAX_PASSWORD_LENGTH = 128;
@@ -35,6 +48,7 @@ function parseMoment(input: string): Date | null {
 }
 
 export function readLinkForm(data: FormData) {
+	const aliasDomains = data.getAll('aliasDomain');
 	return {
 		destination: text(data, 'destination').trim(),
 		indexable: data.has('indexable'),
@@ -44,15 +58,20 @@ export function readLinkForm(data: FormData) {
 		startsAt: optional(data, 'startsAt'),
 		expiresAt: optional(data, 'expiresAt'),
 		expiredUrl: text(data, 'expiredUrl').trim(),
-		paths: data
-			.getAll('path')
-			.filter((path) => typeof path === 'string')
-			.map((path) => path.trim())
+		/** The main path comes first, then the aliases. Those without a domain are on the link's own. */
+		paths: data.getAll('path').map((path, index) => {
+			const domain = index > 0 ? aliasDomains[index - 1] : undefined;
+			return {
+				domain: typeof domain === 'string' && domain ? domain : undefined,
+				path: typeof path === 'string' ? path.trim() : ''
+			};
+		})
 	};
 }
 
 /**
- * Creates a link in the name of `userId`, or replaces the settings and paths of an existing one.
+ * Creates a link on a domain in the name of `userId`, or replaces the settings and paths of an
+ * existing one, which also moves it to that domain.
  * An existing password stays if the field for a new one is empty.
  */
 export async function saveLink(
@@ -62,16 +81,19 @@ export async function saveLink(
 ): Promise<{ message: string; status?: 404 } | null> {
 	let linkId = 'linkId' in target ? target.linkId : null;
 
-	const destination = parseWebUrl(form.destination);
-	if (!destination) return { message: 'Enter a destination that starts with http:// or https://.' };
+	const destination = parseDestination(form.destination);
+	if (!destination)
+		return { message: 'Enter a destination that starts with http://, https://, mailto: or tel:.' };
 
-	if (!form.paths[0]) return { message: 'Enter a path, or / for the domain itself.' };
-	const paths = new Set<string>();
-	for (const input of form.paths) {
+	if (!form.paths[0]?.path) return { message: 'Enter a path, or / for the domain itself.' };
+	/** By domain and path, so that repeated ones count once. */
+	const paths = new Map<string, { domainId: string; path: string }>();
+	for (const { domain = domainId, path: input } of form.paths) {
 		if (!input) continue;
 		const path = parsePath(input);
 		if (path === null) return { message: `${input} can't be used as a path.` };
-		paths.add(path);
+		const key = `${domain}/${path}`;
+		if (!paths.has(key)) paths.set(key, { domainId: domain, path });
 	}
 
 	if (form.password === '' && !(linkId && hasPassword(linkId))) {
@@ -116,28 +138,63 @@ export async function saveLink(
 		// Hashing a password takes a moment, in which someone else may have deleted either.
 		const exists = linkId
 			? tx.select({ id: link.id }).from(link).where(eq(link.id, linkId)).get()
-			: tx.select({ id: domain.id }).from(domain).where(eq(domain.id, domainId)).get();
-		if (!exists) {
+			: true;
+		const own = tx
+			.select({ organizationId: domain.organizationId })
+			.from(domain)
+			.where(eq(domain.id, domainId))
+			.get();
+		if (!exists || !own) {
 			return { status: 404, message: `This ${linkId ? 'link' : 'domain'} was not found.` };
 		}
 
+		const domainIds = [...new Set([...paths.values()].map(({ domainId }) => domainId))];
+		const usable = tx
+			.select({ id: domain.id })
+			.from(domain)
+			.where(and(inArray(domain.id, domainIds), canHoldLinks(own.organizationId)))
+			.all();
+		if (usable.length < domainIds.length) {
+			return { message: 'Choose a domain that can have links.' };
+		}
+
 		const taken = tx
-			.select({ path: linkPath.path })
+			.select({ domainId: linkPath.domainId, hostname: domain.hostname, path: linkPath.path })
 			.from(linkPath)
+			.innerJoin(domain, eq(domain.id, linkPath.domainId))
 			.where(
 				and(
-					eq(linkPath.domainId, domainId),
-					inArray(linkPath.path, [...paths]),
+					inArray(linkPath.domainId, domainIds),
+					inArray(
+						linkPath.path,
+						[...paths.values()].map(({ path }) => path)
+					),
 					linkId ? ne(linkPath.linkId, linkId) : undefined
 				)
 			)
-			.get();
-		if (taken) return { message: `/${taken.path} already belongs to another link.` };
+			.all()
+			// The path may only be taken on another domain than the one it is wanted on.
+			.find(({ domainId, path }) => paths.has(`${domainId}/${path}`));
+		if (taken)
+			return { message: `${taken.hostname}/${taken.path} already belongs to another link.` };
 
 		if (linkId) {
+			// Old clicks without a hostname were on the domain that the link is about to leave.
+			const before = tx
+				.select({ domainId: link.domainId, hostname: domain.hostname })
+				.from(link)
+				.innerJoin(domain, eq(domain.id, link.domainId))
+				.where(eq(link.id, linkId))
+				.get()!;
+			if (before.domainId !== domainId) {
+				tx.update(click)
+					.set({ hostname: before.hostname })
+					.where(and(eq(click.linkId, linkId), isNull(click.hostname)))
+					.run();
+			}
 			tx.update(link)
 				// A limit that is turned on again starts counting from zero.
-				.set({ ...settings, uses: maxUses === null ? 0 : sql`${link.uses}` })
+				.set({ domainId, ...settings, uses: maxUses === null ? 0 : sql`${link.uses}` })
 				.where(eq(link.id, linkId))
 				.run();
 			tx.delete(linkPath).where(eq(linkPath.linkId, linkId)).run();
@@ -150,7 +207,9 @@ export async function saveLink(
 		}
 
 		tx.insert(linkPath)
-			.values([...paths].map((path, position) => ({ domainId, linkId: linkId!, path, position })))
+			.values(
+				[...paths.values()].map((address, position) => ({ ...address, linkId: linkId!, position }))
+			)
 			.run();
 		return null;
 	});
@@ -159,6 +218,29 @@ export async function saveLink(
 const hasPassword = (linkId: string) =>
 	db.select({ password: link.password }).from(link).where(eq(link.id, linkId)).get()?.password !=
 	null;
+
+/** Where each of the links can be opened: at its main address first, then at its aliases. */
+export function addressesOf(linkIds: string[]): Map<string, LinkAddress[]> {
+	const rows = db
+		.select({
+			linkId: linkPath.linkId,
+			domainId: linkPath.domainId,
+			hostname: domain.hostname,
+			path: linkPath.path
+		})
+		.from(linkPath)
+		.innerJoin(domain, eq(domain.id, linkPath.domainId))
+		.where(inArray(linkPath.linkId, linkIds))
+		.orderBy(asc(linkPath.position))
+		.all();
+	const addresses = new Map<string, LinkAddress[]>();
+	for (const { linkId, ...address } of rows) {
+		const known = addresses.get(linkId);
+		if (known) known.push(address);
+		else addresses.set(linkId, [address]);
+	}
+	return addresses;
+}
 
 /** What everyone in the organization may know about a link's options, unlike the password's hash. */
 export const linkOptions = {
@@ -183,11 +265,16 @@ export function creatorOf(row: {
 }
 
 export function linkState({
+	archivedAt,
 	startsAt,
 	expiresAt,
 	maxUses,
 	uses
-}: Pick<typeof link.$inferSelect, 'startsAt' | 'expiresAt' | 'maxUses' | 'uses'>): LinkState {
+}: Pick<
+	typeof link.$inferSelect,
+	'archivedAt' | 'startsAt' | 'expiresAt' | 'maxUses' | 'uses'
+>): LinkState {
+	if (archivedAt) return 'archived';
 	const now = new Date();
 	if (expiresAt && now >= expiresAt) return 'expired';
 	if (maxUses !== null && uses >= maxUses) return 'used up';

@@ -241,6 +241,17 @@ describe('a period', () => {
 		else expect(await link.row()).not.toMatch(/Scheduled|Expired/);
 	});
 
+	test('that is over is told apart from a coming end while archived', async () => {
+		const [over, coming] = [
+			await addLink({ expiresAt: fromNow(-5) }),
+			await addLink({ expiresAt: fromNow(5) })
+		];
+		for (const { id } of [over, coming]) await owner.submit(`/o/market/links/${id}?/archive`);
+		expect(await over.row()).toContain('Stopped working on');
+		expect(await coming.row()).toContain('Stops working on');
+		expect((await owner.get(`/o/market/links/${over.id}`)).body).not.toContain('Expires ');
+	});
+
 	test('starts and ends by itself', async () => {
 		const link = await addLink({
 			startsAt: new Date(Date.now() + 1000).toISOString(),
