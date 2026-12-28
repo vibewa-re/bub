@@ -16,10 +16,10 @@
 	const id = $props.id();
 </script>
 
-<div class="grid gap-5">
+<div class="grid gap-1.5">
 	<h2 id="{id}-legend">{legend}</h2>
 	<RadioGroup.Root
-		class="grid gap-2.5"
+		class="grid gap-0.5"
 		aria-labelledby="{id}-legend"
 		{name}
 		bind:value={() => value, (chosen) => (value = chosen)}

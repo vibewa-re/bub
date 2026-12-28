@@ -15,7 +15,9 @@
 	<div class="title">
 		<h1>Organizations</h1>
 		{#if data.canCreate}
-			<a class="button" href={resolve('/new')}><Plus />New organization</a>
+			<a class="button" href={resolve('/new')}>
+				<Plus /><span>New <span class="max-sm:sr-only">organization</span></span>
+			</a>
 		{/if}
 	</div>
 

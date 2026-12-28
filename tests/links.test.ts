@@ -438,7 +438,7 @@ describe('click statistics', () => {
 		}
 		await bub.open(hostname, '/menu');
 
-		expect(await rows(link)).toContain('/menu: 1');
+		expect((await owner.get(link)).body).toContain('1 click<');
 		expect((await chartOf(link)).highest).toBe(1);
 		const { body } = await owner.get('/o/market');
 		const listed = body.split('<li').find((item) => item.includes(link));
@@ -457,7 +457,7 @@ describe('click statistics', () => {
 		];
 		for (const userAgent of apps) await bub.open(hostname, '/menu', { userAgent });
 
-		expect(await rows(link)).toContain(`/menu: ${apps.length}`);
+		expect((await owner.get(link)).body).toContain(`${apps.length} clicks<`);
 	});
 
 	test('count a page loaded in advance only once someone opens it', async () => {
@@ -469,10 +469,10 @@ describe('click statistics', () => {
 			expect(guess.status).toBe(503);
 			expect(guess.headers['cache-control']).toBe('no-store');
 		}
-		expect(await rows(link)).toContain('/menu: 0');
+		expect((await owner.get(link)).body).toContain('No clicks yet');
 
 		await bub.open(hostname, '/menu');
-		expect(await rows(link)).toContain('/menu: 1');
+		expect((await owner.get(link)).body).toContain('1 click<');
 	});
 
 	test('can be limited to a period', async () => {
@@ -542,8 +542,10 @@ describe('click statistics', () => {
 
 	test('of an unvisited link are empty', async () => {
 		const link = await addLink((await addDomain()).id, { paths: ['/menu'] });
-		expect(await rows(link)).toEqual(['Path: Clicks', '/menu: 0']);
-		expect(await chartOf(link)).toMatchObject({ highest: 0, heights: Array(7).fill(0) });
+		expect((await owner.get(link)).body).toContain('No clicks yet');
+		expect((await owner.get(`${link}?days=7`)).body).toContain('No clicks in the last 7 days');
+		expect(await rows(link)).toEqual([]);
+		expect((await chartOf(link)).heights).toEqual([]);
 	});
 });
 

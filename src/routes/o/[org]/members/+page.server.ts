@@ -7,6 +7,7 @@ import { invitation, member, user } from '#lib/server/db/schema.ts';
 import { isEmailOn } from '#lib/server/email/config.ts';
 import { emailInvitation } from '#lib/server/email/invite.ts';
 import { text } from '#lib/server/form.ts';
+import { avatarUrl } from '#lib/server/gravatar.ts';
 import { paginate } from '#lib/server/paging.ts';
 import { refusalAsFailure } from '#lib/server/refusal.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -30,7 +31,11 @@ export const load: PageServerLoad = async (event) => {
 		.limit(paging.limit)
 		.offset(paging.offset)
 		.all()
-		.map(({ userId, ...row }) => ({ ...row, isSelf: userId === event.locals.user?.id }));
+		.map(({ userId, ...row }) => ({
+			...row,
+			avatar: avatarUrl(userId),
+			isSelf: userId === event.locals.user?.id
+		}));
 
 	// The id is all it takes to open an invitation, so only admins get to see it.
 	const invitations = org.canAdmin

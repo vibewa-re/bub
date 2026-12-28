@@ -25,9 +25,9 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger
 		aria-label="{current.name}, switch organization"
-		class="mb-3 flex w-full items-center gap-3 rounded-lg bg-white/10 p-2 text-left leading-tight hover:bg-white/20 data-[state=open]:bg-white/20"
+		class="mb-2 flex w-full items-center gap-2.5 rounded-lg bg-white/10 p-1.5 text-left leading-tight hover:bg-white/20 data-[state=open]:bg-white/20"
 	>
-		{@render tile(current.name, 'size-10 text-xl')}
+		{@render tile(current.name, 'size-8 text-lg')}
 		<span class="flex-1 truncate font-semibold">{current.name}</span>
 		<ChevronDown class="size-5 flex-none" />
 	</DropdownMenu.Trigger>
@@ -55,7 +55,7 @@
 				</DropdownMenu.Item>
 			{/each}
 			{#if canCreate}
-				<DropdownMenu.Separator class="my-2 border-t border-line" />
+				<DropdownMenu.Separator class="my-1 border-t border-line" />
 				<DropdownMenu.Item>
 					{#snippet child({ props })}
 						<a {...props} class="menu-link" href={resolve('/new')}><Plus />New organization</a>

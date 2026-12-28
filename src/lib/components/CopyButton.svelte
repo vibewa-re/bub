@@ -4,7 +4,23 @@
 	import { onMount } from 'svelte';
 	import Tooltip from '#lib/components/Tooltip.svelte';
 
-	let { value, label, icon = false }: { value: string; label: string; icon?: boolean } = $props();
+	let {
+		value,
+		label,
+		icon = false,
+		text = 'Copy',
+		class: look = icon
+			? 'icon -my-1 size-7 text-faded hover:text-ink'
+			: 'text-button min-w-14 text-left'
+	}: {
+		value: string;
+		label: string;
+		icon?: boolean;
+		/** What the tooltip of an icon says. */
+		text?: string;
+		/** Replaces the look, where it is a part of something else. */
+		class?: string;
+	} = $props();
 
 	// The clipboard API only exists on HTTPS and localhost.
 	let available = $state(true);
@@ -27,7 +43,7 @@
 {#snippet button(props: Record<string, unknown>)}
 	<button
 		{...props}
-		class={icon ? 'icon -my-1 size-7 text-faded hover:text-ink' : 'text-button min-w-14 text-left'}
+		class={look}
 		type="button"
 		aria-label="{copied ? 'Copied' : 'Copy'} {label}"
 		onclick={copy}
@@ -41,7 +57,7 @@
 {/snippet}
 
 {#if available && icon}
-	<Tooltip text={copied ? 'Copied' : 'Copy short link'} stay trigger={button} />
+	<Tooltip text={copied ? 'Copied' : text} stay trigger={button} />
 {:else if available}
 	{@render button({})}
 {/if}

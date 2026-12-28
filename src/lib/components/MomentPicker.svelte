@@ -9,8 +9,8 @@
 	const long = new Intl.DateTimeFormat('en', { dateStyle: 'full', timeZone: 'UTC' });
 </script>
 
-<div class="grid gap-3">
-	<div class="flex min-h-10 items-center justify-between gap-2">
+<div class="grid gap-2">
+	<div class="flex min-h-9 items-center justify-between gap-2">
 		<span class={typed.day ? 'font-medium' : 'text-faded'}>
 			{typed.day ? long.format(typed.day.toDate('UTC')) : 'Choose a day'}
 		</span>
@@ -26,9 +26,11 @@
 		{/if}
 	</div>
 	<Calendar {label} bind:value={typed.day} />
-	<label class="field">
-		Time
+	<label class="field grid-cols-[1fr_auto] items-center gap-x-4">
+		<span class="grid">
+			Time
+			<small class="text-faded">In your time zone, {timeZone}</small>
+		</span>
 		<input type="time" bind:value={typed.time} required />
-		<small class="text-faded">In your time zone, {timeZone}</small>
 	</label>
 </div>

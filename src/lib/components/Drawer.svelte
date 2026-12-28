@@ -6,6 +6,7 @@
 	let {
 		title,
 		narrow = false,
+		menu = false,
 		open = $bindable(false),
 		onOpenChange,
 		trigger,
@@ -14,6 +15,8 @@
 		title: string;
 		/** For a few fields, and to leave some of a dialog below it visible. */
 		narrow?: boolean;
+		/** For a list of things to choose from, which goes up to the edges. */
+		menu?: boolean;
 		open?: boolean;
 		onOpenChange?: (open: boolean) => void;
 		trigger?: Snippet<[Record<string, unknown>]>;
@@ -56,7 +59,7 @@
 					style:translate={dragged ? `0 ${dragged}px` : undefined}
 				>
 					<div
-						class="grip relative flex-none px-5 pt-6 pb-4 sm:px-6"
+						class="grip relative flex-none px-4 pt-5 pb-2 sm:px-5"
 						role="presentation"
 						onpointerdown={(event) => {
 							if (event.pointerType === 'mouse') return;
@@ -73,17 +76,27 @@
 						}}
 					>
 						<span
-							class="absolute top-2.5 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-field-line sm:hidden"
+							class="absolute top-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-field-line sm:hidden"
 						></span>
 						<Dialog.Title>
-							{#snippet child({ props })}<h2 {...props} class="pr-10">{title}</h2>{/snippet}
+							{#snippet child({ props })}<h2
+									{...props}
+									class={['pr-10 wrap-anywhere', menu && 'text-base']}
+								>
+									{title}
+								</h2>{/snippet}
 						</Dialog.Title>
 					</div>
-					<div class="body flex-1 overflow-y-auto overscroll-contain px-5 pt-1 sm:px-6">
+					<div
+						class={[
+							'body flex-1 overflow-y-auto overscroll-contain px-4 pt-1 sm:px-5',
+							menu && 'menu-body'
+						]}
+					>
 						{@render children()}
 					</div>
 					<!-- Comes last, so that the first field gets the focus. -->
-					<Dialog.Close class="icon absolute top-4 right-3" aria-label="Close">
+					<Dialog.Close class="icon absolute top-3.5 right-2.5" aria-label="Close">
 						<X />
 					</Dialog.Close>
 				</div>
@@ -97,10 +110,10 @@
 		--away: 0 100%;
 		--hidden: 1;
 
-		inset: auto 0 0;
-		max-height: calc(100dvh - 2rem);
-		border-top-width: 1px;
-		border-radius: 1.25rem 1.25rem 0 0;
+		/* Above the keyboard, where that covers the page. See keyboard.ts. */
+		inset: auto 0 var(--visible-bottom, 0px);
+		max-height: calc(var(--visible-height, 100dvh) - 2rem);
+		border-radius: 1rem 1rem 0 0;
 	}
 
 	.grip {
@@ -108,7 +121,16 @@
 	}
 
 	.body {
-		padding-bottom: max(1.5rem, var(--safe-bottom));
+		padding-bottom: max(1rem, var(--safe-bottom));
+	}
+
+	.menu-body {
+		padding-top: 0;
+		padding-bottom: max(0.5rem, var(--safe-bottom));
+	}
+
+	.body :global(:is(input, textarea)) {
+		scroll-margin-block: 1rem;
 	}
 
 	@media (width >= 40rem) {
@@ -117,7 +139,7 @@
 			--hidden: 0;
 
 			inset: 0;
-			width: 32rem;
+			width: 30rem;
 			height: fit-content;
 			max-height: calc(100dvh - 2rem);
 			margin: auto;
@@ -127,7 +149,7 @@
 		}
 
 		.panel.narrow {
-			width: 25rem;
+			width: 23rem;
 		}
 
 		.grip {

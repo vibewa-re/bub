@@ -33,7 +33,7 @@
 
 <!-- eslint-disable svelte/no-navigation-without-resolve -- the links only change the query -->
 {#if count > 0}
-	<div class="mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-faded">
+	<div class="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-faded">
 		<p class="text-sm tabular-nums">
 			{#if pages > 1}
 				Showing {offset + 1}–{last} of {count} {noun}s

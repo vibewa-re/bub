@@ -94,14 +94,14 @@
 		};
 	})}
 >
-	<section class="form mb-10">
+	<section class="form mb-6">
 		{@render heading('Prove that you own it', verified)}
 		{@render fields('TXT', ownership, verified)}
 		{#if !verified}
 			<p class="error wrap-anywhere" role="alert">{message ?? ''}</p>
 		{/if}
 	</section>
-	<section class="form mb-10">
+	<section class="form mb-6">
 		{@render heading('Send visitors to bub', reached === true)}
 		{#if address}
 			{@render fields(address.type, address, reached === true)}
@@ -129,12 +129,12 @@
 	</section>
 	{#if !verified || reached === false}
 		<div class="flex flex-wrap gap-4">
-			<button class="button" disabled={submitting || probing}>
+			<button class={['button', verified && 'quiet']} disabled={submitting || probing}>
 				{submitting || probing ? 'Checking…' : 'Check again'}
 			</button>
 			{#if zone && (!verified || address)}
 				<a
-					class="button"
+					class="button quiet"
 					href="https://dash.cloudflare.com/?to=/:account/{zone}/dns/records"
 					target="_blank"
 					rel="noreferrer"

@@ -80,7 +80,7 @@
 				{/each}
 				{@render inputs?.()}
 				<p class="error" role="alert">{failed ? error : ''}</p>
-				<div class="flex flex-wrap gap-4">
+				<div class="flex flex-wrap gap-2.5">
 					<AlertDialog.Cancel bind:ref={cancel} class="button quiet" type="button">
 						Cancel
 					</AlertDialog.Cancel>

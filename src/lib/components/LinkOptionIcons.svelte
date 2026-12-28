@@ -78,7 +78,7 @@
 			{#snippet trigger(props)}
 				<button
 					{...props}
-					class="flex-none cursor-default text-faded hover:text-ink"
+					class="-m-1 flex-none cursor-default p-1 text-faded hover:text-ink"
 					type="button"
 					aria-label={text}
 				>

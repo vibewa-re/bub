@@ -21,7 +21,7 @@
 			<span
 				{...props}
 				class={[
-					'grid size-10 flex-none place-items-center rounded-lg border border-line bg-black text-faded data-[status=loaded]:bg-ink',
+					'grid size-9 flex-none place-items-center rounded-lg border border-line bg-black text-faded data-[status=loaded]:bg-ink',
 					!phones && 'max-sm:hidden'
 				]}
 				aria-hidden="true"

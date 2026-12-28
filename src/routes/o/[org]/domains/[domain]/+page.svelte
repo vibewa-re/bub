@@ -11,6 +11,12 @@
 	let mode = $state(untrack(() => data.notFound.mode));
 	let html = $state(untrack(() => data.notFound.html));
 	let url = $state(untrack(() => data.notFound.url));
+	// The button stands out once there is something to save.
+	let changed = $derived(
+		mode !== data.notFound.mode ||
+			(mode === 'html' && html !== data.notFound.html) ||
+			(mode === 'cloak' && url !== data.notFound.url)
+	);
 </script>
 
 <svelte:head>
@@ -20,13 +26,18 @@
 <div class="title"><h1>{data.hostname}</h1></div>
 
 {#if data.setup}
-	<div class="mb-12">
+	<div class="mb-8">
 		<DomainSetup {...data.setup} verified={data.verified} message={form?.message} />
 	</div>
 {/if}
 
 {#if data.verified}
-	<form class="form max-w-xl" method="post" action="?/save" {@attach saving('Domain saved')}>
+	<form
+		class="form max-w-xl"
+		method="post"
+		action="?/save"
+		{@attach saving('Domain saved', () => ({ mode, html, url } = data.notFound))}
+	>
 		<RadioGroup
 			legend="When a link doesn't exist"
 			name="mode"
@@ -56,11 +67,11 @@
 			</label>
 		{/if}
 		<p class="error" role="alert">{form?.message ?? ''}</p>
-		<button class="button">Save</button>
+		<button class={['button', !changed && 'quiet']}>Save</button>
 	</form>
 {/if}
 
-<div class="mt-12">
+<div class="mt-8">
 	<ConfirmDialog title="Delete domain" action="?/delete" done="Domain deleted">
 		{#snippet trigger(props)}
 			<button {...props} class="text-button error">Delete domain</button>

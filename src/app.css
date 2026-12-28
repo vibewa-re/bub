@@ -4,6 +4,19 @@
 /* The link to the page that is open. */
 @custom-variant current (&[aria-current]);
 
+/* Things look small but stay easy to hit: on touch screens, they react to taps around them too. */
+@utility tap {
+	@media (pointer: coarse) {
+		position: relative;
+
+		&::after {
+			content: '';
+			position: absolute;
+			inset: min(0px, (100% - 2.75rem) / 2);
+		}
+	}
+}
+
 /* The only colours there are: Tailwind's own palette is switched off. */
 @theme static {
 	--color-*: initial;
@@ -45,10 +58,9 @@
 		--safe-bottom: env(safe-area-inset-bottom, 0px);
 		--safe-left: env(safe-area-inset-left, 0px);
 		--safe-right: env(safe-area-inset-right, 0px);
-		--gutter: max(clamp(1.25rem, 3.5vw, 3.5rem), var(--safe-left), var(--safe-right));
+		--gutter: max(clamp(1rem, 3.5vw, 3.5rem), var(--safe-left), var(--safe-right));
 
 		color-scheme: dark;
-		font-size: 112.5%;
 		line-height: 1.4;
 		@apply bg-surface text-ink;
 	}
@@ -91,25 +103,25 @@
 		--color-field: #18181d;
 
 		h1 {
-			@apply text-3xl font-semibold tracking-tight wrap-anywhere sm:text-4xl;
+			@apply text-2xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-3xl;
 		}
 
 		h2 {
-			@apply text-xl font-semibold;
+			@apply text-lg leading-snug font-semibold;
 		}
 	}
 
 	.wordmark {
-		@apply text-3xl leading-none font-black tracking-tight no-underline;
+		@apply text-2xl leading-none font-black tracking-tight no-underline;
 	}
 
 	.title {
-		@apply mb-8 flex flex-wrap items-center justify-between gap-4;
+		@apply mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6;
 	}
 
 	/* What opens from a button, over the rest of the page. */
 	.menu {
-		@apply z-20 rounded-xl border border-line bg-surface p-2 text-ink shadow-2xl outline-none;
+		@apply z-20 rounded-xl border border-line bg-surface p-1 text-ink shadow-2xl outline-none;
 	}
 
 	.overlay {
@@ -117,21 +129,23 @@
 	}
 
 	.dialog {
-		@apply fixed top-1/2 left-1/2 z-10 grid max-h-[calc(100dvh-2rem)] w-[min(28rem,100vw-2rem)] -translate-1/2 gap-5 overflow-y-auto rounded-xl border border-line bg-surface p-6 text-ink shadow-2xl;
+		@apply fixed left-1/2 z-10 grid max-h-[calc(var(--visible-height,100dvh)-2rem)] w-[min(28rem,100vw-2rem)] -translate-1/2 gap-3 overflow-y-auto rounded-xl border border-line bg-surface p-5 text-ink shadow-2xl;
+		/* In the middle of what the keyboard leaves visible. See keyboard.ts. */
+		top: calc(100% - var(--visible-bottom, 0px) - var(--visible-height, 100%) / 2);
 	}
 
 	/* A square button with only a drawing in it. */
 	.icon {
-		@apply grid size-10 flex-none place-items-center rounded-lg hover:bg-white/10;
+		@apply tap grid size-9 flex-none place-items-center rounded-lg hover:bg-white/10;
 
 		svg {
-			@apply size-6;
+			@apply size-5;
 		}
 	}
 
 	.nav-link,
 	.menu-link {
-		@apply flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left font-medium no-underline current:font-bold;
+		@apply flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left font-medium no-underline current:font-bold pointer-coarse:min-h-11;
 
 		svg {
 			@apply size-5 flex-none;
@@ -147,20 +161,21 @@
 	}
 
 	.rows {
-		@apply border-t border-line;
+		@apply overflow-hidden rounded-xl border border-line bg-field;
 
 		> li {
-			@apply flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line py-4;
+			@apply relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-3 py-2.5 last:border-b-0 sm:px-4;
 		}
 	}
 
 	/* What a row is about: a link, a domain or an organization. */
 	.name {
-		@apply text-lg font-semibold wrap-anywhere;
+		@apply font-semibold wrap-anywhere;
 	}
 
+	/* The link covers the whole row. What else can be clicked lies on top of it. */
 	a.name {
-		@apply text-blue-soft;
+		@apply text-blue-soft after:absolute after:inset-0 hover:after:bg-white/3;
 	}
 
 	/* A name and a number per row. */
@@ -168,7 +183,7 @@
 		@apply w-full;
 
 		:is(th, td) {
-			@apply border-b border-line py-2.5 text-left wrap-anywhere;
+			@apply border-b border-line py-1.5 text-left wrap-anywhere;
 		}
 
 		th {
@@ -181,7 +196,7 @@
 	}
 
 	.button {
-		@apply inline-flex items-center gap-2 justify-self-start rounded-lg bg-blue px-6 py-3 text-center leading-tight font-bold text-white no-underline hover:bg-blue-bright disabled:cursor-progress disabled:opacity-60;
+		@apply inline-flex min-h-10 items-center justify-center gap-2 justify-self-start rounded-lg bg-blue px-4 py-2 text-center leading-tight font-bold text-white no-underline hover:bg-blue-bright disabled:cursor-progress disabled:opacity-60 pointer-coarse:min-h-11;
 
 		svg {
 			@apply -mx-1 size-5 flex-none;
@@ -202,11 +217,22 @@
 		svg {
 			@apply size-4;
 		}
+
+		/* Like `tap`, but reaches up, because what it belongs to is often right below. */
+		@media (pointer: coarse) {
+			position: relative;
+
+			&::after {
+				content: '';
+				position: absolute;
+				inset: -1rem -0.5rem -0.25rem;
+			}
+		}
 	}
 
 	/* A step to another page of a list. */
 	.page-link {
-		@apply inline-flex items-center gap-1 rounded-lg border border-line bg-black px-3 py-2 font-medium text-ink no-underline;
+		@apply tap inline-flex items-center gap-1 rounded-lg border border-line bg-black px-2.5 py-1.5 font-medium text-ink no-underline;
 
 		svg {
 			@apply size-4;
@@ -219,7 +245,7 @@
 
 	/* A short fact next to a row's name. */
 	.badge {
-		@apply inline-flex flex-none items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-sm font-medium tabular-nums;
+		@apply inline-flex flex-none items-center gap-1.5 rounded-md bg-muted px-1.5 py-0.5 text-sm font-medium tabular-nums;
 
 		svg {
 			@apply size-4;
@@ -231,16 +257,16 @@
 	}
 
 	.form {
-		@apply grid gap-5;
+		@apply grid gap-4;
 	}
 
 	.field {
-		@apply grid gap-1.5 font-medium;
+		@apply grid gap-1 font-medium;
 	}
 
 	.field :is(input, select, textarea),
 	.input {
-		@apply w-full min-w-0 rounded-lg border border-field-line bg-field px-3.5 py-3 font-normal text-ink;
+		@apply min-h-10 w-full min-w-0 rounded-lg border border-field-line bg-field px-3 py-2 font-normal text-ink pointer-coarse:min-h-11;
 	}
 
 	/* Two fields in one box, for the two halves of an address. */
@@ -248,7 +274,7 @@
 		@apply grid grid-cols-2 overflow-hidden rounded-lg border border-field-line bg-field has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-blue-bright sm:grid-cols-[2fr_3fr];
 
 		.part {
-			@apply w-full min-w-0 px-3.5 py-3 outline-none;
+			@apply min-h-10 w-full min-w-0 px-3 py-2 outline-none pointer-coarse:min-h-11;
 		}
 
 		.part:first-child {
@@ -262,7 +288,7 @@
 
 	/* Opens an option. The colour of its icon tells whether that is on. */
 	.chip {
-		@apply inline-flex items-center gap-1.5 rounded-full border border-field-line px-3 py-1.5 text-sm font-medium hover:bg-white/10;
+		@apply tap inline-flex min-h-9 items-center gap-1.5 rounded-full border border-field-line px-3 text-sm font-medium hover:bg-white/10;
 
 		svg {
 			@apply size-4 flex-none text-faded;
@@ -279,7 +305,12 @@
 	}
 
 	.choice {
-		@apply flex cursor-pointer items-start gap-2.5;
+		@apply flex cursor-pointer items-start gap-2.5 py-1 pointer-coarse:py-2;
+	}
+
+	/* The room to tap on takes from the gaps around it. */
+	.form > .choice {
+		@apply -my-1 pointer-coarse:-my-2;
 	}
 
 	.radio,

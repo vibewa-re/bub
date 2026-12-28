@@ -16,16 +16,16 @@
 
 <!-- A menu next to its button, or a drawer within reach of the thumb on phones. -->
 {#if phone.current}
-	<Drawer {title} bind:open>
+	<Drawer {title} menu bind:open>
 		{#snippet trigger(props)}
 			<button {...props} class="icon -mr-2 text-faded hover:text-ink" aria-label={label}>
 				<EllipsisVertical class="size-5" />
 			</button>
 		{/snippet}
-		<div class="-mx-2 grid gap-1">
+		<div class="-mx-2.5 grid">
 			{#each actions as { icon: Icon, label, danger, run } (label)}
 				<button
-					class={['menu-link py-3.5 text-lg', danger && 'text-red']}
+					class={['menu-link', danger && 'text-red']}
 					type="button"
 					onclick={() => {
 						open = false;
@@ -51,7 +51,7 @@
 			{/snippet}
 		</Tooltip>
 		<DropdownMenu.Portal>
-			<DropdownMenu.Content class="menu w-44" align="end" sideOffset={4} preventScroll={false}>
+			<DropdownMenu.Content class="menu min-w-40" align="end" sideOffset={4} preventScroll={false}>
 				{#each actions as { icon: Icon, label, danger, run } (label)}
 					<DropdownMenu.Item
 						class={['menu-link cursor-pointer', danger && 'text-red']}

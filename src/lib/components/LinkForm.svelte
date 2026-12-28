@@ -89,7 +89,7 @@
 		/>
 	</label>
 
-	<div class="grid gap-1.5">
+	<div class="grid gap-1">
 		<div class="flex items-center justify-between font-medium">
 			<label for="{id}-path">Short link</label>
 			<button
@@ -111,7 +111,7 @@
 					options={domains.map(({ id, hostname }) => ({ value: id, label: hostname }))}
 				/>
 			{:else}
-				<span class="part truncate text-faded" title={hostname}>{hostname}</span>
+				<span class="part content-center truncate text-faded" title={hostname}>{hostname}</span>
 			{/if}
 			<input
 				id="{id}-path"
@@ -129,8 +129,17 @@
 		<small id="{id}-hint" class="text-faded">Use / for the domain itself</small>
 	</div>
 
-	<fieldset class="grid min-w-0 gap-2.5">
-		<legend class="pb-1.5 font-medium">Aliases</legend>
+	<div class="grid gap-1.5" role="group" aria-labelledby="{id}-aliases">
+		<div class="flex items-center justify-between font-medium">
+			<span id="{id}-aliases">Aliases</span>
+			<button
+				class="text-button text-sm text-faded hover:text-ink"
+				type="button"
+				onclick={() => paths.push('')}
+			>
+				<Plus />Add alias
+			</button>
+		</div>
 		{#each paths.slice(1), index}
 			<div class="flex items-center gap-1.5">
 				<input
@@ -152,10 +161,7 @@
 				</button>
 			</div>
 		{/each}
-		<button class="text-button" type="button" onclick={() => paths.push('')}>
-			<Plus />Add alias
-		</button>
-	</fieldset>
+	</div>
 
 	<LinkOptionsField {initial} />
 	<p class="error" role="alert">{problem ?? ''}</p>
