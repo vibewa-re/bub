@@ -7,7 +7,7 @@ import { invitation, member, user } from '#lib/server/db/schema.ts';
 import { isEmailOn } from '#lib/server/email/config.ts';
 import { emailInvitation } from '#lib/server/email/invite.ts';
 import { text } from '#lib/server/form.ts';
-import { avatarUrl } from '#lib/server/gravatar.ts';
+import { avatarUrl } from '#lib/server/pictures.ts';
 import { paginate } from '#lib/server/paging.ts';
 import { refusalAsFailure } from '#lib/server/refusal.ts';
 import type { Actions, PageServerLoad } from './$types';

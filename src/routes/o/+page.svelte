@@ -2,6 +2,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import { resolve } from '$app/paths';
 	import AppShell from '#lib/components/AppShell.svelte';
+	import OrganizationIcon from '#lib/components/OrganizationIcon.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -24,7 +25,12 @@
 	{#if data.organizations.length > 0}
 		<ul class="rows">
 			{#each data.organizations as organization (organization.slug)}
-				<li>
+				<li class="flex-nowrap! justify-start!">
+					<OrganizationIcon
+						class="size-9 text-xl"
+						name={organization.name}
+						src={organization.icon}
+					/>
 					<a class="name" href={resolve('/o/[org]', { org: organization.slug })}>
 						{organization.name}
 					</a>

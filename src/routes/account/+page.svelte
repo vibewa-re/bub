@@ -5,6 +5,8 @@
 	import { page } from '$app/state';
 	import AppShell from '#lib/components/AppShell.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import PictureForm from '#lib/components/PictureForm.svelte';
+	import UserAvatar from '#lib/components/UserAvatar.svelte';
 	import { saving } from '#lib/saving.ts';
 	import type { PageProps } from './$types';
 	import Passkeys from './Passkeys.svelte';
@@ -47,6 +49,17 @@
 		<p class="error" role="alert">{form?.nameMessage ?? ''}</p>
 		<button class={['button', name === data.name && 'quiet']}>Save name</button>
 	</form>
+
+	<PictureForm
+		title="Profile picture"
+		noun="picture"
+		picture={data.picture}
+		message={form?.pictureMessage}
+	>
+		{#snippet preview(src)}
+			<UserAvatar class="size-16 text-3xl" name={data.name} src={src ?? data.account?.avatar} />
+		{/snippet}
+	</PictureForm>
 
 	<form class="form mt-8 max-w-xl" method="post" action="?/email" {@attach enhance()}>
 		<h2>Change email address</h2>

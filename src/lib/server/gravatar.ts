@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { getSettings } from '#lib/server/settings.ts';
 
 type Picture = { type: string; bytes: ArrayBuffer };
 
@@ -9,10 +8,6 @@ const MAX_BYTES = 256 * 1024;
 
 /** Pictures by hash, or null for people without one. Kept as promises, to ask only once at a time. */
 const pictures = new Map<string, { picture: Promise<Picture | null>; until: number }>();
-
-/** Where bub serves someone's picture, or undefined while the instance doesn't show any. */
-export const avatarUrl = (userId: string): string | undefined =>
-	getSettings().showGravatars ? `/avatar/${encodeURIComponent(userId)}` : undefined;
 
 /** Someone's Gravatar. bub asks for it itself, so that browsers never see the hash of an address. */
 export function getGravatar(email: string): Promise<Picture | null> {

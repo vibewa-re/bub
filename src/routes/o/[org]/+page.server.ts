@@ -22,7 +22,7 @@ import {
 	linkOptions,
 	linkState
 } from '#lib/server/links.ts';
-import { avatarUrl } from '#lib/server/gravatar.ts';
+import { avatarUrl } from '#lib/server/pictures.ts';
 import { paginate } from '#lib/server/paging.ts';
 import type { PageServerLoad } from './$types';
 

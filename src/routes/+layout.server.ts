@@ -1,4 +1,4 @@
-import { avatarUrl } from '#lib/server/gravatar.ts';
+import { avatarUrl } from '#lib/server/pictures.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = ({ locals }) => ({

@@ -300,6 +300,8 @@ describe('changing your password', () => {
 		expect(await bub.visitor().get('/account')).toMatchObject(login);
 		const actions = [
 			'name',
+			'picture',
+			'removePicture',
 			'email',
 			'password',
 			'setUpTwoFactor',
