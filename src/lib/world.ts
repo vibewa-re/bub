@@ -27,6 +27,8 @@ export const shapes = countries.filter(
 /** Those too small to see, by where they are. */
 export const points = countries
 	.filter(({ shape, code }) => code && geoArea(shape) < SMALL)
+	// Some islands of Australia are listed on their own, with its number.
+	.filter(({ code }) => !shapes.some((other) => other.code === code))
 	.map(({ shape, code }) => {
 		const [long, lat] = geoCentroid(shape);
 		return { code, long, lat };
