@@ -231,7 +231,8 @@
 		{#if analytics.locations}
 			{#snippet map()}
 				{#await import('#lib/components/ClickMap.svelte')}
-					<p class="m-auto py-8 text-faded">Loading…</p>
+					<!-- As high as the map, so that the page doesn't jump. -->
+					<p class="my-auto flex aspect-[2.2] items-center justify-center text-faded">Loading…</p>
 				{:then { default: ClickMap }}
 					<ClickMap
 						rows={analytics.tables.country.rows}
@@ -244,16 +245,8 @@
 			<ClickTable
 				groups={[
 					{
-						label: 'Locations',
+						label: 'Map',
 						tabs: [
-							{
-								key: 'country',
-								label: 'Countries',
-								noun: 'Country',
-								table: analytics.tables.country
-							},
-							{ key: 'region', label: 'Regions', noun: 'Region', table: analytics.tables.region },
-							{ key: 'city', label: 'Cities', noun: 'City', table: analytics.tables.city },
 							{
 								key: 'country',
 								label: 'Map',
@@ -262,7 +255,10 @@
 								content: map
 							}
 						]
-					}
+					},
+					group('country', 'Countries', 'Country', analytics.tables.country),
+					group('region', 'Regions', 'Region', analytics.tables.region),
+					group('city', 'Cities', 'City', analytics.tables.city)
 				]}
 				total={analytics.total}
 				href={toggled}
