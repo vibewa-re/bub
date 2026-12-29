@@ -4,7 +4,7 @@ A self-hostable link shortener for teams. Early in development.
 
 ![The links of an organization, with their destinations and clicks](docs/screenshots/links.png)
 
-![A link's clicks per day, per path and by the site they came from](docs/screenshots/statistics.png)
+![The analytics of an organization, with its clicks per day, per link and by the site they came from](docs/screenshots/statistics.png)
 
 Organizations own domains, and domains hold links. Members are viewers, editors (manage links) or admins (also manage domains and members, and can rename or delete the organization).
 
@@ -57,7 +57,7 @@ This writes the whole database to a file, and bub can keep running meanwhile:
 docker compose exec -T bub node backup.ts > bub-backup.db
 ```
 
-Keep the file private, because it contains everyone's email addresses and password hashes. If you [limit how long clicks are kept](#click-history), older backups still contain the deleted ones. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email has to be set up again after restoring, and [two-factor authentication](#two-factor-authentication-and-passkeys) has to be turned off on the server for everyone who uses it.
+The click counts are part of it, although bub keeps them in a file of their own. While a backup runs, new clicks wait to be counted, and a second backup waits for the first. Keep the file private, because it contains everyone's email addresses and password hashes. If you [limit how long clicks are kept](#click-history), older backups still contain the deleted ones. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email has to be set up again after restoring, and [two-factor authentication](#two-factor-authentication-and-passkeys) has to be turned off on the server for everyone who uses it.
 
 For a backup every night at four, create the directory `backups`, run `crontab -e` and add this line with the path of your own directory. It keeps the last 30 days:
 
@@ -72,7 +72,7 @@ To restore one, which replaces everything bub has now:
 ```sh
 docker compose stop bub
 docker compose run --rm -T --no-deps bub sh -c \
-  'cat > /data/new.db && test -s /data/new.db && rm -f /data/bub.db-* && mv /data/new.db /data/bub.db' \
+  'cat > /data/new.db && test -s /data/new.db && rm -rf /data/bub.db-* && mv /data/new.db /data/bub.db' \
   < bub-backup.db
 docker compose up -d
 ```
@@ -150,7 +150,7 @@ node --env-file=.env build
 
 Start it from the project root, since migrations are read from `drizzle/`. Behind a proxy, also set `ADDRESS_HEADER=X-Forwarded-For`. The requirements for the proxy are the same as above. To reset a password on the server, run `npm run reset-password you@example.com`, and to turn off two-factor authentication, `npm run disable-two-factor you@example.com`.
 
-To make a backup, run `node --env-file=.env src/commands/backup.ts > bub-backup.db`. To restore it, stop bub, delete the files next to the database that end in `-wal` and `-shm`, and replace the database with the backup.
+To make a backup, run `node --env-file=.env src/commands/backup.ts > bub-backup.db`. To restore it, stop bub, delete everything next to the database whose name starts with the database's and a hyphen, such as `local.db-wal` and `local.db-clicks`, and replace the database with the backup.
 
 ## Domains
 
@@ -165,9 +165,21 @@ Names ending in `.localhost` need neither record.
 
 A domain without links can mirror another one of the same organization, either from the start or later on its page. Every link of that domain, including new ones, then works on the mirror too, with the same page for addresses without a link. A mirror can't have links of its own, so it isn't offered when you create one. Clicks on a mirror count for the address on the domain it mirrors.
 
+## Analytics
+
+The Analytics page counts the clicks on all links of an organization, and each link's page those on it alone. Click a row in one of the tables to narrow everything down to it, such as to a link, a site or a browser. All times are in UTC.
+
+- **Sources**: the sites that people came from, as far as their browsers say so.
+- **Campaigns**: the `utm_source`, `utm_medium`, `utm_campaign`, `utm_term` and `utm_content` of the short link that was opened, such as `go.example.com/menu?utm_campaign=winter`. Those missing there are taken from the link's destination. bub only counts them and doesn't pass them on.
+- **Browsers, operating systems and display sizes**: worked out from the `User-Agent` and `Sec-CH-UA` headers. Browsers don't tell their size in pixels there, so it is one of mobile, tablet, desktop and TV. An iPad counts as a Mac when it asks for desktop sites, which it does by default.
+
+Crawlers, link previews, scripts and other bots are recognized by the same headers. They are redirected as well, but only show up as a number of their own.
+
 ## Click history
 
-For each click, bub stores the time, the domain, the path, the site it came from and the browser's user agent, but no IP address. It keeps them until the link is deleted, unless an administrator sets a limit under Instance settings. Older clicks are then deleted automatically, within an hour after a day (in UTC) gets too old, and no longer count towards the totals.
+bub doesn't keep clicks on their own. It counts how many there were in each hour on each link, by the domain and path that were opened, the site they came from, their campaign and the browser, system and display size. It stores no IP address, no user agent and no full address of the page someone came from. That is also why bub counts clicks and not visitors.
+
+The counts stay until their link is deleted, unless an administrator sets a limit under Instance settings. Older ones are then deleted automatically, within an hour after a day (in UTC) gets too old.
 
 ## Links
 
@@ -209,9 +221,33 @@ People can also add passkeys, to log in with a fingerprint, face, screen lock or
 
 The user menu and the links people created show their initial. An administrator can turn on profile pictures from [Gravatar](https://gravatar.com) under Instance settings. bub then asks gravatar.com for them with a hash of each person's email address, keeps them for an hour and serves them itself. Browsers never contact Gravatar or see the hashes. People without a Gravatar keep their initial.
 
+## Memory and disk space
+
+The counts are in a [DuckDB](https://duckdb.org) file next to the database, such as `bub.db-clicks`. DuckDB adds up millions of clicks in a fraction of a second, whatever they are filtered by, and is part of bub, so there is nothing to install or to look after. New clicks show up right away. A million clicks take about 10 MB. If the file gets lost or can't be opened as what it is, bub says so in its log, keeps what it can't read next to it and starts counting anew. To get the counts back, [restore a backup](#backups). bub doesn't start while another program has the file open, such as a second bub with the same database.
+
+After an update or a restore, bub gives unused space in the database back to the disk, during which no link can be opened: about a second per 100 MB that stay. With more than 256 MB it leaves the space for what is added later, and says so in its log.
+
+bub takes about 160 MB of memory, and up to about 300 MB while someone looks at analytics. To change how much of that adding up clicks may use, set `ANALYTICS_MEMORY_MB` in `.env` and run `docker compose up -d`. It is `128` if not set and at least `64`. Less makes large periods slower.
+
+These are full page loads with made-up clicks on 500 links within a year, on four processor cores:
+
+|                                    | 1 million clicks | 10 million clicks |
+| ---------------------------------- | ---------------- | ----------------- |
+| Last 30 days                       | 0.2 s            | 0.4 s             |
+| Last 12 months                     | 0.3 s            | 0.9 s             |
+| Last 12 months of the busiest link | 0.2 s            | 0.5 s             |
+| Last 12 months with a filter       | 0.2 s            | 0.4 s             |
+| Disk space for the counts          | 9 MB             | 81 MB             |
+
+### Updating from 0.3 or older
+
+Those versions kept every click on its own in the database, with its user agent and the full address it came from. When a newer bub first starts, it counts these clicks into the new file, which takes about half a minute for every million. Links work meanwhile, and the analytics fill up as it goes. Only once every click is counted, and the counts of every link agree with the old clicks, does bub delete those and shrink the database. Stopping it in between loses nothing, and neither does a backup made meanwhile. If the counts don't agree, bub counts once more, and if they still don't, it keeps the old clicks and says so in its log. It says so in its log (`docker compose logs bub`) when it is done.
+
+What the old clicks say can't be worked out again afterwards, so [make a backup](#backups) before you update. Clicks that are recognized as bots by now no longer count.
+
 ## Site icons
 
-The links list shows the icon of the site each link leads to, except on phones. People's browsers get the icons from [DuckDuckGo](https://duckduckgo.com/duckduckgo-help-pages/privacy/favicons), so it sees those sites' domains and the IP address of whoever looks at the list, but not the full destinations or the address of your bub. Names ending in `.local`, `.internal`, `.lan` and the like are never sent. An administrator can switch to Google or turn icons off under Instance settings.
+The links list shows the icon of the site each link leads to, except on phones. The analytics do so as well, and also show the icons of the sites that people came from. People's browsers get the icons from [DuckDuckGo](https://duckduckgo.com/duckduckgo-help-pages/privacy/favicons), so it sees those sites' domains and the IP address of whoever looks at them, but not the full destinations or the address of your bub. Names ending in `.local`, `.internal`, `.lan` and the like are never sent. An administrator can switch to Google or turn icons off under Instance settings.
 
 ## Development
 

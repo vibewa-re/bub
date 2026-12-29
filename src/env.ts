@@ -1,5 +1,17 @@
 import { defineEnvVars } from '@sveltejs/kit/env';
 
+/** A whole number from an optional variable. Compose passes on those that aren't set as ''. */
+const wholeNumber =
+	(fallback: number, least: number) =>
+	(value: string | undefined): number => {
+		if (!value) return fallback;
+		const number = Number(value);
+		if (!Number.isSafeInteger(number) || number < least) {
+			throw new Error(`Set a whole number of at least ${least}, or leave it out.`);
+		}
+		return number;
+	};
+
 export const variables = defineEnvVars({
 	DATABASE_URL: {
 		description: 'Path to the SQLite database file.',
@@ -24,5 +36,9 @@ export const variables = defineEnvVars({
 			if (!value || value.length < 32) throw new Error('Set at least 32 random characters.');
 			return value;
 		}
+	},
+	ANALYTICS_MEMORY_MB: {
+		description: 'How much memory adding up clicks may use at most. 128 if not set.',
+		schema: wholeNumber(128, 64)
 	}
 });

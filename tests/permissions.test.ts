@@ -96,6 +96,11 @@ const views: Action[] = [
 		prepare: () => Promise.resolve((person) => person.get(`/o/${slug}`))
 	},
 	{
+		name: 'see the analytics',
+		allowed: members,
+		prepare: () => Promise.resolve((person) => person.get(`/o/${slug}/analytics`))
+	},
+	{
 		name: 'see a link',
 		allowed: members,
 		prepare: async () => {

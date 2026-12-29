@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { siteIconUrl } from '../src/lib/site-icons.ts';
 import { completeUrl } from '../src/lib/web-url.ts';
+import { tableOf } from './support/analytics.ts';
 import { startInstance, type Instance, type Visitor } from './support/instance.ts';
 
 let bub: Instance;
 let owner: Visitor;
-
-const DAY = 86_400_000;
 
 beforeAll(async () => {
 	bub = await startInstance();
@@ -48,17 +47,6 @@ async function addLink(domain: string, fields: LinkFields): Promise<string> {
 
 const idOfNewestLink = () =>
 	bub.db.prepare('SELECT id FROM link ORDER BY rowid DESC LIMIT 1').pluck().get() as string;
-
-/** The table rows on a page, as "first cell: second cell". */
-async function rows(target: string): Promise<string[]> {
-	const { status, body } = await owner.get(target);
-	expect(status).toBe(200);
-	return [...body.matchAll(/<tr[^>]*>(.*?)<\/tr>/gs)].map(([, row]) =>
-		[...row.matchAll(/<t[dh][^>]*>(.*?)<\/t[dh]>/gs)]
-			.map(([, cell]) => cell.replace(/<!--.*?-->/g, '').trim())
-			.join(': ')
-	);
-}
 
 test.each([
 	['example.com:8080/a', 'https://example.com:8080/a'],
@@ -131,7 +119,7 @@ describe('a short link', () => {
 
 		expect((await bub.open(hostname, '/eat')).headers.location).toBe('https://example.com/v2');
 		expect(await bub.open(hostname, '/food')).toMatchObject({ status: 404 });
-		expect(await rows(link)).toContain('/food (removed): 1');
+		expect(tableOf((await owner.get(link)).body, 'Path')).toContain('/food (removed): 1');
 		expect((await submitLink(id, { paths: ['/food'] })).status).toBe(303);
 	});
 
@@ -438,187 +426,6 @@ test.each(['localhost', 'LOCALHOST', 'https://go.example', '192.0.2.1', 'taken.l
 		expect(await other.submit(`/o/${slug}/domains`, { hostname })).toMatchObject({ status: 400 });
 	}
 );
-
-describe('click statistics', () => {
-	async function chartOf(target: string) {
-		const { body } = await owner.get(target);
-		const [, unit, first, last, highest] =
-			/Clicks per (day|month) from ([^,"]*) to ([^,"]*), up to (\d+)/.exec(body) ?? [];
-		const heights = [...body.matchAll(/style="height: ?([\d.]+)%/g)].map(([, height]) => +height);
-		return { unit, first, last, highest: Number(highest), heights };
-	}
-
-	/** Moves a link into the past and gives it clicks from `daysAgo`. */
-	function backdate(
-		link: string,
-		age: number,
-		clicks: { daysAgo: number; path?: string; referrer?: string | null }[]
-	) {
-		const id = link.split('/').pop()!;
-		const now = Date.now();
-		bub.db.prepare('UPDATE link SET created_at = ? WHERE id = ?').run(now - age * DAY, id);
-		bub.addClicks(
-			id,
-			clicks.map(({ daysAgo, ...click }) => ({ at: now - daysAgo * DAY, ...click }))
-		);
-	}
-
-	test('count visits per path and site, but not previews by HEAD', async () => {
-		const { hostname, id } = await addDomain();
-		const link = await addLink(id, { paths: ['/menu', '/food', '/eat'] });
-
-		await bub.open(hostname, '/menu', { referrer: 'https://www.example.org/some/page' });
-		await bub.open(hostname, '/menu/', { referrer: 'https://example.org/' });
-		await bub.open(hostname, '/food', { referrer: 'not a url' });
-		await bub.open(hostname, '/food');
-		await bub.open(hostname, '/food', { method: 'HEAD' });
-		await bub.open(hostname, '/nope');
-
-		expect(await rows(link)).toEqual([
-			'Path: Clicks',
-			'/menu: 2',
-			'/food: 2',
-			'/eat: 0',
-			'Came from: Clicks',
-			'Direct or unknown: 2',
-			'example.org: 2'
-		]);
-		expect(await chartOf(link)).toMatchObject({
-			unit: 'day',
-			highest: 4,
-			heights: [0, 0, 0, 0, 0, 0, 100]
-		});
-	});
-
-	test('leave out bots, which are still redirected', async () => {
-		const { hostname, id } = await addDomain();
-		const link = await addLink(id, { paths: ['/menu'] });
-		const bots = [
-			null,
-			'curl/8.19.0',
-			'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)',
-			'Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)',
-			'WhatsApp/2.24.6.77 A',
-			'TelegramBot (like TwitterBot)',
-			'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
-			'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)'
-		];
-		for (const userAgent of bots) {
-			const { status } = await bub.open(hostname, '/menu', { userAgent });
-			expect(status, `redirecting ${userAgent}`).toBe(302);
-		}
-		await bub.open(hostname, '/menu');
-
-		expect((await owner.get(link)).body).toContain('1 click<');
-		expect((await chartOf(link)).highest).toBe(1);
-		const { body } = await owner.get('/o/market');
-		const listed = body.split('<li').find((item) => item.includes(link));
-		expect(listed).toMatch(/>\s*1\s*<span class="sr-only">click<\/span>/);
-		const kept = bub.db.prepare('SELECT count(*) FROM click WHERE link_id = ? AND bot = 1').pluck();
-		expect(kept.get(link.split('/').pop())).toBe(bots.length);
-	});
-
-	test('include people in the browsers built into apps', async () => {
-		const { hostname, id } = await addDomain();
-		const link = await addLink(id, { paths: ['/menu'] });
-		const apps = [
-			'Mozilla/5.0 (Linux; Android 16; SM-A075M Build/BP4A.251205.006; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/159.0.8154.107 Mobile Safari/537.36 TwitterAndroid/12.52.0-prod.01 (312520001-r-01) SM-A075M/16 (samsung;SM-A075M;samsung;a07ub;0;;1;2015)',
-			'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 370.0.0.26.81 (iPhone15,2; iOS 18_3; en_US; en; scale=3.00; 1179x2556; 698600513)',
-			'Mozilla/5.0 (iPhone; CPU iPhone OS 18_3 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/22D60 [FBAN/FBIOS;FBAV/500.0.0.50.107;FBBV/698600513;FBDV/iPhone15,2;FBMD/iPhone;FBSN/iOS;FBSV/18.3;FBSS/3;FBID/phone;FBLC/en_US;FBOP/5]'
-		];
-		for (const userAgent of apps) await bub.open(hostname, '/menu', { userAgent });
-
-		expect((await owner.get(link)).body).toContain(`${apps.length} clicks<`);
-	});
-
-	test('count a page loaded in advance only once someone opens it', async () => {
-		const { hostname, id } = await addDomain();
-		const link = await addLink(id, { paths: ['/menu'] });
-
-		for (const purpose of ['prefetch', 'prefetch;prerender']) {
-			const guess = await bub.open(hostname, '/menu', { headers: { 'sec-purpose': purpose } });
-			expect(guess.status).toBe(503);
-			expect(guess.headers['cache-control']).toBe('no-store');
-		}
-		expect((await owner.get(link)).body).toContain('No clicks yet');
-
-		await bub.open(hostname, '/menu');
-		expect((await owner.get(link)).body).toContain('1 click<');
-	});
-
-	test('can be limited to a period', async () => {
-		const link = await addLink((await addDomain()).id, { paths: ['/menu', '/food'] });
-		backdate(link, 60, [
-			{ daysAgo: 2, referrer: 'https://recent.example/' },
-			{ daysAgo: 12, path: 'food' },
-			{ daysAgo: 12, path: 'food' },
-			{ daysAgo: 50, path: 'gone', referrer: 'https://old.example/' }
-		]);
-
-		expect(await rows(link)).toEqual(
-			expect.arrayContaining(['/menu: 1', '/food: 2', '/gone (removed): 1', 'old.example: 1'])
-		);
-
-		const month = await rows(`${link}?days=30`);
-		expect(month).toEqual(expect.arrayContaining(['/menu: 1', '/food: 2', 'recent.example: 1']));
-		expect(month.join()).not.toMatch(/gone|old\.example/);
-
-		expect(await rows(`${link}?days=7`)).toEqual([
-			'Path: Clicks',
-			'/menu: 1',
-			'/food: 0',
-			'Came from: Clicks',
-			'recent.example: 1'
-		]);
-		expect(await rows(`${link}?days=nonsense`)).toEqual(await rows(link));
-	});
-
-	test('are grouped by month for older links', async () => {
-		const link = await addLink((await addDomain()).id, { paths: ['/menu'] });
-		backdate(link, 400, [{ daysAgo: 200 }, { daysAgo: 200 }, { daysAgo: 1 }]);
-		const month = (daysAgo: number) =>
-			new Date(Date.now() - daysAgo * DAY).toLocaleDateString('en', {
-				timeZone: 'UTC',
-				month: 'short',
-				year: 'numeric'
-			});
-
-		const chart = await chartOf(link);
-		expect(chart).toMatchObject({
-			unit: 'month',
-			first: month(400),
-			last: month(0),
-			highest: 2
-		});
-		expect(chart.heights.filter((height) => height > 0)).toEqual([100, 50]);
-		// 400 days touch 14 or 15 months, depending on today's date.
-		expect([14, 15]).toContain(chart.heights.length);
-		const recent = await chartOf(`${link}?days=30`);
-		expect(recent).toMatchObject({ unit: 'day', highest: 1 });
-		expect(recent.heights).toHaveLength(30);
-	});
-
-	test('add up the sites beyond the top ten', async () => {
-		const link = await addLink((await addDomain()).id, { paths: ['/menu'] });
-		const sites = Array.from({ length: 12 }, (_, index) => ({
-			daysAgo: 0,
-			referrer: `https://site${index}.example/`
-		}));
-		backdate(link, 1, [...sites, ...sites.slice(0, 10)]);
-
-		const listed = await rows(link);
-		expect(listed.filter((row) => /^site\d+\.example: 2$/.test(row))).toHaveLength(10);
-		expect(listed.at(-1)).toBe('Other sites: 2');
-	});
-
-	test('of an unvisited link are empty', async () => {
-		const link = await addLink((await addDomain()).id, { paths: ['/menu'] });
-		expect((await owner.get(link)).body).toContain('No clicks yet');
-		expect((await owner.get(`${link}?days=7`)).body).toContain('No clicks in the last 7 days');
-		expect(await rows(link)).toEqual([]);
-		expect((await chartOf(link)).heights).toEqual([]);
-	});
-});
 
 describe('site icons', () => {
 	test('come from the service that an administrator chose', async () => {

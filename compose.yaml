@@ -11,6 +11,8 @@ services:
       # The proxy in front of bub passes on the visitor's address, for the login rate limits.
       ADDRESS_HEADER: X-Forwarded-For
       XFF_DEPTH: ${XFF_DEPTH:-1}
+      # Empty counts as not set.
+      ANALYTICS_MEMORY_MB: ${ANALYTICS_MEMORY_MB:-}
     ports:
       # Only reachable from this machine, for those who use their own proxy instead of Caddy.
       - 127.0.0.1:${BUB_PORT:-3000}:3000

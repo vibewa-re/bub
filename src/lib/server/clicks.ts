@@ -1,8 +1,11 @@
 import { and, eq, isNotNull, sql } from 'drizzle-orm';
 import { isBot } from '#lib/server/bots.ts';
-import { DAY } from '#lib/server/click-retention.ts';
+import { campaignOf } from '#lib/server/campaigns.ts';
+import { HOUR } from '#lib/server/click-retention.ts';
+import { countClick } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
-import { click, clickCount, link } from '#lib/server/db/schema.ts';
+import { link } from '#lib/server/db/schema.ts';
+import { deviceOf, readHints } from '#lib/server/devices.ts';
 import { siteOf } from '#lib/server/sites.ts';
 
 /**
@@ -10,38 +13,43 @@ import { siteOf } from '#lib/server/sites.ts';
  * either, or posting one in a chat would, because of the preview.
  */
 export function recordClick(
-	linkId: string,
-	{ hostname, path }: { hostname: string; path: string },
+	{ id: linkId, destination }: { id: string; destination: string },
+	{
+		organizationId,
+		hostname,
+		path,
+		query
+	}: { organizationId: string; hostname: string; path: string; query: URLSearchParams },
 	headers: Headers,
 	referrer = headers.get('referer')
 ) {
 	const createdAt = new Date();
 	const userAgent = headers.get('user-agent');
-	const bot = isBot(userAgent);
+	const bot = isBot(userAgent, headers.get('sec-ch-ua'));
+	const about = {
+		...deviceOf(userAgent, readHints(headers)),
+		...campaignOf(query, destination)
+	};
+
+	// Without a user agent and the like, the clicks of all bots share few rows.
+	const nothing = { browser: '', os: '', device: '', ...campaignOf(new URLSearchParams(), '') };
 
 	db.transaction((tx) => {
-		tx.insert(click).values({ linkId, hostname, path, referrer, userAgent, bot, createdAt }).run();
+		countClick({
+			organizationId,
+			linkId,
+			hour: Math.floor(createdAt.getTime() / HOUR),
+			hostname,
+			path,
+			site: bot ? '' : siteOf(referrer),
+			...(bot ? nothing : about),
+			// Nothing looks these up yet.
+			country: '',
+			region: '',
+			city: '',
+			bot
+		});
 		if (bot) return;
-		tx.insert(clickCount)
-			.values({
-				linkId,
-				day: Math.floor(createdAt.getTime() / DAY),
-				hostname,
-				path,
-				site: siteOf(referrer),
-				clicks: 1
-			})
-			.onConflictDoUpdate({
-				target: [
-					clickCount.linkId,
-					clickCount.day,
-					clickCount.hostname,
-					clickCount.path,
-					clickCount.site
-				],
-				set: { clicks: sql`${clickCount.clicks} + 1` }
-			})
-			.run();
 		tx.update(link)
 			.set({ uses: sql`${link.uses} + 1` })
 			.where(and(eq(link.id, linkId), isNotNull(link.maxUses)))

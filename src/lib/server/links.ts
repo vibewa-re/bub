@@ -1,7 +1,8 @@
 import { hashPassword } from 'better-auth/crypto';
-import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { nameLoggedDomain } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
-import { click, domain, link, linkPath, user } from '#lib/server/db/schema.ts';
+import { domain, link, linkPath, user } from '#lib/server/db/schema.ts';
 import type { Creator, LinkAddress, LinkState } from '#lib/link-options.ts';
 import { canHoldLinks } from '#lib/server/domains.ts';
 import { text } from '#lib/server/form.ts';
@@ -187,10 +188,7 @@ export async function saveLink(
 				.where(eq(link.id, linkId))
 				.get()!;
 			if (before.domainId !== domainId) {
-				tx.update(click)
-					.set({ hostname: before.hostname })
-					.where(and(eq(click.linkId, linkId), isNull(click.hostname)))
-					.run();
+				nameLoggedDomain(linkId, before.hostname);
 			}
 			tx.update(link)
 				// A limit that is turned on again starts counting from zero.

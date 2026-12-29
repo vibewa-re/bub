@@ -7,7 +7,7 @@
 	import Trash from '@lucide/svelte/icons/trash';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import ClickChart from '#lib/components/ClickChart.svelte';
+	import Analytics from '#lib/components/Analytics.svelte';
 	import CopyButton from '#lib/components/CopyButton.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EditLinkDialog from '#lib/components/EditLinkDialog.svelte';
@@ -24,23 +24,10 @@
 
 	let editing = $state(false);
 
-	let periods = $derived([
-		{ days: null, label: data.retentionDays ? `Last ${data.retentionDays} days` : 'All time' },
-		...(data.retentionDays === 30 ? [] : [{ days: 30, label: 'Last 30 days' }]),
-		{ days: 7, label: 'Last 7 days' }
-	]);
-
 	let archived = $derived(data.link.state === 'archived');
 	let main = $derived(data.link.addresses[0]);
 	let name = $derived(`${main.hostname}/${main.path}`);
 	const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
-
-	let { total } = $derived(data.statistics);
-	let period = $derived(data.days ?? data.retentionDays);
-	let heading = $derived.by(() => {
-		if (total > 0) return `${total} ${total === 1 ? 'click' : 'clicks'}`;
-		return period ? `No clicks in the last ${period} days` : 'No clicks yet';
-	});
 </script>
 
 <svelte:head>
@@ -134,68 +121,8 @@
 	{/if}
 </div>
 
-<section class="mt-5 grid gap-3 rounded-xl border border-line bg-field p-3 sm:p-5">
-	<h2>{heading}</h2>
-	<!-- Without any clicks at all, a shorter period has none either. -->
-	{#if total > 0 || data.days}
-		<nav class="flex flex-wrap gap-x-5 gap-y-1" aria-label="Period">
-			{#each periods as { days, label } (label)}
-				<a
-					class="tap font-medium decoration-2 not-hover:not-current:no-underline"
-					href="{resolve('/o/[org]/links/[link]', params)}{days ? `?days=${days}` : ''}"
-					aria-current={data.days === days ? 'true' : undefined}
-					data-sveltekit-reset="false"
-				>
-					{label}
-				</a>
-			{/each}
-		</nav>
-	{/if}
-
-	{#if total > 0}
-		<ClickChart unit={data.statistics.unit} bars={data.statistics.bars} />
-
-		<!-- A single address has all the clicks, which the heading already says. -->
-		{#if data.statistics.addresses.length > 1}
-			<table class="table">
-				<thead>
-					<tr>
-						<th scope="col">{data.statistics.sameDomain ? 'Path' : 'Short link'}</th>
-						<th scope="col">Clicks</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each data.statistics.addresses as row (row.label)}
-						<tr class={{ 'text-faded': row.removed }}>
-							<td>{row.label}{row.removed ? ' (removed)' : ''}</td>
-							<td>{row.clicks}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		{/if}
-
-		<table class="table">
-			<thead>
-				<tr>
-					<th scope="col">Came from</th>
-					<th scope="col">Clicks</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each data.statistics.referrers as row (row.site)}
-					<tr class={{ 'text-faded': !row.site }}>
-						<td>{row.site || 'Direct or unknown'}</td>
-						<td>{row.clicks}</td>
-					</tr>
-				{/each}
-				{#if data.statistics.otherReferrers > 0}
-					<tr class="text-faded">
-						<td>Other sites</td>
-						<td>{data.statistics.otherReferrers}</td>
-					</tr>
-				{/if}
-			</tbody>
-		</table>
-	{/if}
-</section>
+<div class="mt-5 sm:mt-7">
+	<Analytics analytics={data.analytics} base={resolve('/o/[org]/links/[link]', params)}>
+		{#snippet heading()}<h2>Analytics</h2>{/snippet}
+	</Analytics>
+</div>

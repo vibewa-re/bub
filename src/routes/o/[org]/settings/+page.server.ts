@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { count, eq } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
+import { forgetOrganization } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, link, organization } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
@@ -28,7 +29,10 @@ export const actions: Actions = {
 	/** Everything the organization has goes with it, through the foreign keys. */
 	delete: (event) => {
 		const org = requireMember(event, 'admin');
-		db.delete(organization).where(eq(organization.id, org.id)).run();
+		db.transaction((tx) => {
+			forgetOrganization(org.id);
+			tx.delete(organization).where(eq(organization.id, org.id)).run();
+		});
 		redirect(303, '/o');
 	}
 };

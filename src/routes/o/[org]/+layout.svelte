@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ChartLine from '@lucide/svelte/icons/chart-line';
 	import Globe from '@lucide/svelte/icons/globe';
 	import Link from '@lucide/svelte/icons/link';
 	import Settings from '@lucide/svelte/icons/settings';
@@ -27,6 +28,13 @@
 	{#snippet nav()}
 		<a class="nav-link" href={resolve('/o/[org]', { org })} aria-current={current('links')}>
 			<Link />Links
+		</a>
+		<a
+			class="nav-link"
+			href={resolve('/o/[org]/analytics', { org })}
+			aria-current={current('analytics')}
+		>
+			<ChartLine />Analytics
 		</a>
 		<a
 			class="nav-link"

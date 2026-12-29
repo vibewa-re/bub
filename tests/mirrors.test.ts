@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { statOf, tableOf } from './support/analytics.ts';
 import { startInstance, type Instance, type Visitor } from './support/instance.ts';
 
 let bub: Instance;
@@ -67,17 +68,16 @@ describe('moving a link to another domain', () => {
 		const [from, to] = [await addDomain(), await addDomain()];
 		const link = await addLink(from, '/menu');
 		await statusAt(from, '/menu');
-		// As stored by versions that didn't know the domain of a click.
-		bub.db.prepare('UPDATE click SET hostname = NULL WHERE link_id = ?').run(link.split('/').pop());
 
 		expect((await move(link, '/menu', [], to)).status).toBe(200);
 		expect(await statusAt(from, '/menu')).toBe(404);
 		expect(await statusAt(to, '/menu')).toBe(302);
-		const hostnames = bub.db
-			.prepare('SELECT hostname FROM click WHERE link_id = ? ORDER BY id')
-			.pluck()
-			.all(link.split('/').pop());
-		expect(hostnames).toEqual([from.hostname, to.hostname]);
+		const counts = await bub.inCounts<{ hostname: string }>(
+			`SELECT hostname FROM click_count WHERE link_id = '${link.split('/').pop()}'`
+		);
+		expect(counts.map(({ hostname }) => hostname).sort()).toEqual(
+			[from.hostname, to.hostname].sort()
+		);
 		expect(await read(link)).toContain(`${from.hostname}/menu`);
 
 		// It now goes with its new domain instead of the old one.
@@ -132,13 +132,16 @@ describe('an alias on another domain', () => {
 		await bub.open(other.hostname, '/menu');
 		await bub.open(other.hostname, '/menu');
 
-		const page = await read(link);
-		expect(page).toContain(`${main.hostname}/menu</td><td>1</td>`);
-		expect(page).toContain(`${other.hostname}/menu</td><td>2</td>`);
+		expect(tableOf((await owner.get(link)).body, 'Path')).toEqual([
+			`${other.hostname}/menu: 2`,
+			`${main.hostname}/menu: 1`
+		]);
 
 		expect((await owner.submit(`${link}?/save`, linkForm('/menu'))).status).toBe(200);
 		expect(await statusAt(other, '/menu')).toBe(404);
-		expect(await read(link)).toContain(`${other.hostname}/menu (removed)</td><td>2</td>`);
+		expect(tableOf((await owner.get(link)).body, 'Path')).toContain(
+			`${other.hostname}/menu (removed): 2`
+		);
 	});
 
 	test("can't take a path that is in use there", async () => {
@@ -194,7 +197,7 @@ describe('a mirror', () => {
 			expect(await statusAt(mirror, path), path).toBe(302);
 		}
 		expect(await statusAt(mirror, '/other')).toBe(404);
-		expect(await read(link)).toContain('1 click<');
+		expect(statOf((await owner.get(link)).body, 'Clicks')).toBe('1');
 		expect(await read(`/o/market?q=${mirror.hostname}/after`)).toContain(link);
 
 		await owner.submit(`${main.page}?/save`, { mode: 'html', html: 'Nothing to see' });
