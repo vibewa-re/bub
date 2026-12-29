@@ -41,19 +41,16 @@ test('a deleted organization takes everything with it, and nothing else', async 
 	const kept = await bub.createOrganization(owner, 'Kept');
 	await addVisitedLink(kept, 'kept.localhost');
 	await bub.invite(owner, kept, emailOf('Later'));
-	const tables = [
-		'organization',
-		'member',
-		'invitation',
-		'domain',
-		'link',
-		'link_path',
-		'click',
-		'click_count'
-	];
+	const tables = ['organization', 'member', 'invitation', 'domain', 'link', 'link_path'];
 	const contents = () =>
 		tables.map((table) => bub.db.prepare(`SELECT * FROM "${table}" ORDER BY 1, 2`).all());
+	const counted = () =>
+		bub.inCounts(
+			'SELECT organization_id, sum(clicks)::INTEGER AS clicks FROM click_count GROUP BY 1'
+		);
 	const before = contents();
+	const countedBefore = await counted();
+	expect(countedBefore).toHaveLength(1);
 
 	const doomed = await bub.createOrganization(owner, 'Doomed');
 	await addVisitedLink(doomed, 'doomed.localhost');
@@ -68,6 +65,7 @@ test('a deleted organization takes everything with it, and nothing else', async 
 	});
 
 	expect(contents()).toEqual(before);
+	expect(await counted()).toEqual(countedBefore);
 	expect((await bub.open('doomed.localhost', '/menu')).status).toBe(404);
 	expect((await bub.open('kept.localhost', '/menu')).status).toBe(302);
 	for (const person of [owner, member]) {

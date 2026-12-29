@@ -122,7 +122,7 @@
 				<Select name="source" options={iconOptions} bind:value={siteIcons} />
 			</label>
 			<small class="text-faded">
-				People's browsers send the service the domains that links lead to
+				People's browsers send the service the domains that links lead to and that clicks came from
 			</small>
 		</div>
 		<p class="error" role="alert">{form?.iconsMessage ?? ''}</p>

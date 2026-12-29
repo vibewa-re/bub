@@ -99,6 +99,13 @@
       "when": 1798428135493,
       "tag": "0013_archived_links",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1798500027482,
+      "tag": "0014_click_dimensions",
+      "breakpoints": true
     }
   ]
 }

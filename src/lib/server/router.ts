@@ -64,8 +64,10 @@ export async function serveShortDomain(event: RequestEvent, hostname: string): P
 		}
 	}
 
-	if (method === 'GET')
-		recordClick(target.id, { hostname: site.hostname, path }, event.request.headers);
+	if (method === 'GET') {
+		const query = event.url.searchParams;
+		recordClick(target, { ...site, path, query }, event.request.headers);
+	}
 	return redirectTo(target);
 }
 
@@ -96,8 +98,8 @@ async function unlock(
 	if (closed) return closed;
 
 	recordClick(
-		target.id,
-		{ hostname: site.hostname, path },
+		target,
+		{ ...site, path, query: event.url.searchParams },
 		event.request.headers,
 		referrer || null
 	);

@@ -28,12 +28,17 @@
 
 	let {
 		filters,
+		title = 'Filter links',
 		onselect
 	}: {
 		filters: Filter[];
+		title?: string;
 		/** Runs with the chosen value, or '' once a filter is taken off. */
 		onselect: (key: string, value: string) => void;
 	} = $props();
+
+	/** Searching finds the rest faster than scrolling. */
+	const MAX_SHOWN = 100;
 
 	const id = $props.id();
 	const phone = new MediaQuery('width < 40rem');
@@ -54,7 +59,8 @@
 	const matching = <Item extends { label: string }>(items: Item[]) =>
 		items.filter(({ label }) => label.toLowerCase().includes(search.trim().toLowerCase()));
 	let shownFilters = $derived(filter ? [] : matching(filters));
-	let shownOptions = $derived(filter ? matching(filter.options) : []);
+	let matchingOptions = $derived(filter ? matching(filter.options) : []);
+	let shownOptions = $derived(matchingOptions.slice(0, MAX_SHOWN));
 	let count = $derived(filter ? shownOptions.length : shownFilters.length);
 
 	function go(to: string | null) {
@@ -195,12 +201,16 @@
 		</div>
 		{#if count === 0}
 			<p class="px-2.5 py-2 text-faded" role="status">Nothing matches.</p>
+		{:else if matchingOptions.length > MAX_SHOWN}
+			<p class="px-2.5 py-2 text-sm text-faded">
+				Search to find {matchingOptions.length - MAX_SHOWN} more.
+			</p>
 		{/if}
 	</div>
 {/snippet}
 
 {#if phone.current}
-	<Drawer title="Filter links" menu bind:open onOpenChange={reset} trigger={button}>
+	<Drawer {title} menu bind:open onOpenChange={reset} trigger={button}>
 		{@render menu()}
 	</Drawer>
 {:else}

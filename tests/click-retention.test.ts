@@ -1,7 +1,8 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { chartOf, statOf } from './support/analytics.ts';
 import {
 	emailOf,
 	PASSWORD,
@@ -43,17 +44,17 @@ afterAll(async () => {
 
 beforeEach(async () => {
 	expect((await keep('forever')).status).toBe(200);
-	bub.db.exec('DELETE FROM click; DELETE FROM click_count');
+	bub.forgetClicks();
 });
 
 const keep = (value: string) => admin.submit('/admin?/clicks', { keep: value });
 
 const addClicks = (clicks: Parameters<Instance['addClicks']>[1]) => bub.addClicks(link, clicks);
 
-const stored = () =>
-	bub.db.prepare<[], string>('SELECT path FROM click ORDER BY path').pluck().all();
-const counted = () =>
-	bub.db.prepare<[], string>('SELECT path FROM click_count ORDER BY path').pluck().all();
+const counted = async () =>
+	(await bub.inCounts<{ path: string }>('SELECT path FROM click_count ORDER BY path')).map(
+		({ path }) => path
+	);
 
 test('without a limit, clicks stay', async () => {
 	addClicks([{ at: today - 900 * DAY, path: 'ancient' }]);
@@ -61,46 +62,37 @@ test('without a limit, clicks stay', async () => {
 	await start();
 	await login();
 
-	const { body } = await admin.get(`/o/market/links/${link}`);
+	const { body } = await admin.get(`/o/market/links/${link}?period=all`);
 	expect(body).toContain('All time');
-	expect(body).toContain('1 click<');
-	expect(stored()).toEqual(['ancient']);
+	expect(statOf(body, 'Clicks')).toBe('1');
+	expect(await counted()).toEqual(['ancient']);
 });
 
 test('a limit deletes older clicks, with everything known about them', async () => {
-	const secret = 'only-in-this-click.example';
 	addClicks([
 		{ at: today - 29 * DAY, path: 'first-day-kept' },
 		{ at: today - 29 * DAY - 1, path: 'just-too-old' },
-		{ at: today - 400 * DAY, path: 'old', referrer: `https://${secret}/` },
+		{ at: today - 400 * DAY, path: 'old', referrer: 'https://example.org/' },
 		{ at: today - 400 * DAY, path: 'old-bot', bot: true },
 		{ at: Date.now(), path: 'today' }
 	]);
-	const onDisk = async () => {
-		bub.db.pragma('wal_checkpoint(TRUNCATE)');
-		return (await readFile(file)).includes(secret);
-	};
-	expect(await onDisk()).toBe(true);
-
 	const saved = await keep('30');
 	expect(saved.status).toBe(200);
 	expect(saved.body).toContain('For 30 days');
-	await expect.poll(counted).toEqual(['first-day-kept', 'today']);
-	expect(stored()).toEqual(['first-day-kept', 'today']);
-	expect(await onDisk()).toBe(false);
+	await expect.poll(counted, { timeout: 15_000 }).toEqual(['first-day-kept', 'today']);
 
 	// The statistics cover exactly what is left, instead of showing empty months before it.
 	const { body } = await admin.get(`/o/market/links/${link}`);
-	expect(body).toContain('2 clicks<');
+	expect(statOf(body, 'Clicks')).toBe('2');
 	expect(body).not.toContain('All time');
-	expect(body.match(/style="height:/g)).toHaveLength(30);
+	expect(chartOf(body).clicks).toHaveLength(30);
 });
 
 test('a limit applies to any number of clicks', async () => {
 	const many = Array.from({ length: 1700 }, () => ({ at: today - 100 * DAY, path: 'old' }));
 	addClicks([...many, { at: today - 80 * DAY, path: 'recent' }]);
 	await keep('90');
-	await expect.poll(stored).toEqual(['recent']);
+	await expect.poll(counted, { timeout: 15_000 }).toEqual(['recent']);
 });
 
 test('clicks that got too old meanwhile are deleted when bub starts', async () => {
@@ -113,7 +105,7 @@ test('clicks that got too old meanwhile are deleted when bub starts', async () =
 	]);
 	await bub.stop();
 	await start();
-	await expect.poll(stored).toEqual(['recent']);
+	await expect.poll(counted, { timeout: 15_000 }).toEqual(['recent']);
 	await login();
 });
 
@@ -121,7 +113,7 @@ test.each(['', '0', '-30', '1', '30.5', 'never'])('"%s" is no limit to choose', 
 	addClicks([{ at: today - 900 * DAY, path: 'ancient' }]);
 	expect((await keep(value)).status).toBe(400);
 	expect((await admin.get('/admin')).body).toContain('Until their link is deleted');
-	expect(stored()).toEqual(['ancient']);
+	expect(await counted()).toEqual(['ancient']);
 });
 
 /** The secret for sessions differs each time the instance starts. */

@@ -3,8 +3,9 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
 import { cloudflareZone } from '#lib/server/cloudflare.ts';
+import { forgetLinks } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
-import { domain } from '#lib/server/db/schema.ts';
+import { domain, link } from '#lib/server/db/schema.ts';
 import { checkMirror, hasLinks, listDomains, mirrorsOf, readMirror } from '#lib/server/domains.ts';
 import { text } from '#lib/server/form.ts';
 import { parseWebUrl } from '#lib/server/links.ts';
@@ -102,7 +103,11 @@ export const actions: Actions = {
 	},
 	delete: (event) => {
 		const { org, domain: found } = requireDomain(event);
-		db.delete(domain).where(eq(domain.id, found.id)).run();
+		db.transaction((tx) => {
+			const links = tx.select({ id: link.id }).from(link).where(eq(link.domainId, found.id)).all();
+			forgetLinks(links.map(({ id }) => id));
+			tx.delete(domain).where(eq(domain.id, found.id)).run();
+		});
 		redirect(303, `/o/${org.slug}/domains`);
 	}
 };

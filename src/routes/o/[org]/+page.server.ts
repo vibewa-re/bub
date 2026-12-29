@@ -11,8 +11,9 @@ import {
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { requireMember } from '#lib/server/access.ts';
+import { clicksPerLink } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
-import { clickCount, domain, link, linkPath, user } from '#lib/server/db/schema.ts';
+import { domain, link, linkPath, user } from '#lib/server/db/schema.ts';
 import { listDomains } from '#lib/server/domains.ts';
 import {
 	addressesOf,
@@ -25,7 +26,7 @@ import { avatarUrl } from '#lib/server/gravatar.ts';
 import { paginate } from '#lib/server/paging.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = (event) => {
+export const load: PageServerLoad = async (event) => {
 	const org = requireMember(event);
 	const search = event.url.searchParams.get('q')?.trim() ?? '';
 	const hostname = event.url.searchParams.get('domain') ?? '';
@@ -52,8 +53,7 @@ export const load: PageServerLoad = (event) => {
 			...linkOptions,
 			...creatorColumns,
 			archivedAt: link.archivedAt,
-			createdAt: link.createdAt,
-			clicks: sql<number>`(select coalesce(sum(${clickCount.clicks}), 0) from ${clickCount} where ${eq(clickCount.linkId, link.id)})`
+			createdAt: link.createdAt
 		})
 		.from(link)
 		.innerJoin(domain, eq(domain.id, link.domainId))
@@ -64,12 +64,15 @@ export const load: PageServerLoad = (event) => {
 		.offset(paging.offset)
 		.all();
 
-	const addresses = addressesOf(rows.map(({ id }) => id));
+	const ids = rows.map(({ id }) => id);
+	const addresses = addressesOf(ids);
+	const clicks = await clicksPerLink(org.id, ids);
 	const links = rows.map(({ creatorId, creatorName, ...row }) => ({
 		...row,
 		creator: creatorOf({ creatorId, creatorName }),
 		state: linkState(row),
-		addresses: addresses.get(row.id) ?? []
+		addresses: addresses.get(row.id) ?? [],
+		clicks: clicks.get(row.id) ?? 0
 	}));
 
 	/** Everyone who made one of the links, also those who left since. */

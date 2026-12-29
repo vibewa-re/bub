@@ -1,6 +1,8 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { requireMember, type Role } from '#lib/server/access.ts';
+import { analyticsOf } from '#lib/server/analytics.ts';
+import { forgetLinks } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, link, user } from '#lib/server/db/schema.ts';
 import { listDomains } from '#lib/server/domains.ts';
@@ -14,8 +16,6 @@ import {
 	readLinkForm,
 	saveLink
 } from '#lib/server/links.ts';
-import { getSettings } from '#lib/server/settings.ts';
-import { linkStatistics } from '#lib/server/statistics.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 function requireLink(event: Pick<RequestEvent, 'locals' | 'params'>, atLeast?: Role) {
@@ -40,26 +40,13 @@ function requireLink(event: Pick<RequestEvent, 'locals' | 'params'>, atLeast?: R
 	return { org, link: found };
 }
 
-export const load: PageServerLoad = (event) => {
+export const load: PageServerLoad = async (event) => {
 	const { org, link: found } = requireLink(event);
 
 	const addresses = addressesOf([found.id]).get(found.id) ?? [];
 
-	const requested = event.url.searchParams.get('days');
-	const days = requested === '7' || requested === '30' ? Number(requested) : null;
-	const statistics = linkStatistics(found, days);
-
-	const current = addresses.map(({ hostname, path }) => `${hostname}/${path}`);
-	// Clicks outlive their path, so paths that were removed still get a row.
-	const removed = [...statistics.addresses.keys()].filter((address) => !current.includes(address));
-	const all = [...current, ...removed];
-	// The domain only matters once there are several.
-	const start = `${found.hostname}/`;
-	const sameDomain = all.every((address) => address.startsWith(start));
 	return {
 		domains: org.canEdit ? listDomains(org.id) : [],
-		days,
-		retentionDays: getSettings().clickRetentionDays,
 		link: {
 			destination: found.destination,
 			indexable: found.indexable,
@@ -74,15 +61,7 @@ export const load: PageServerLoad = (event) => {
 			creator: creatorOf(found),
 			addresses
 		},
-		statistics: {
-			...statistics,
-			sameDomain,
-			addresses: all.map((address, index) => ({
-				label: sameDomain ? address.slice(found.hostname.length) : address,
-				clicks: statistics.addresses.get(address) ?? 0,
-				removed: index >= current.length
-			}))
-		}
+		analytics: await analyticsOf(org.id, event.url.searchParams, found.id)
 	};
 };
 
@@ -106,7 +85,10 @@ export const actions: Actions = {
 	unarchive: (event) => setArchived(event, null),
 	delete: (event) => {
 		const { org, link: found } = requireLink(event, 'editor');
-		db.delete(link).where(eq(link.id, found.id)).run();
+		db.transaction((tx) => {
+			forgetLinks([found.id]);
+			tx.delete(link).where(eq(link.id, found.id)).run();
+		});
 		redirect(303, `/o/${org.slug}`);
 	}
 };

@@ -1,12 +1,14 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { request, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { DuckDBInstance } from '@duckdb/node-api';
 import Database from 'better-sqlite3';
 import { expect } from 'vitest';
 import type { Records } from './dns.ts';
@@ -221,7 +223,7 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 			return { status: response.statusCode!, headers: response.headers, body };
 		},
 
-		/** Adds past visits to a link, both the clicks and their counts, as bub does for new ones. */
+		/** Adds past visits to a link, as bub does for new ones. */
 		addClicks(
 			link: string,
 			clicks: {
@@ -230,27 +232,84 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 				path?: string;
 				referrer?: string | null;
 				bot?: boolean;
+				browser?: string;
+				os?: string;
+				device?: string;
+				campaign?: string;
 			}[]
 		) {
-			const insert = db.prepare(
-				'INSERT INTO click (link_id, hostname, path, referrer, bot, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-			);
-			const count = db.prepare(
-				'INSERT INTO click_count VALUES (?, ?, ?, ?, ?, 1) ON CONFLICT DO UPDATE SET clicks = clicks + 1'
-			);
+			const count = db.prepare("INSERT INTO click_pending (kind, body) VALUES ('click', ?)");
 			const own = db
 				.prepare(
-					'SELECT hostname FROM domain JOIN link ON link.domain_id = domain.id WHERE link.id = ?'
+					'SELECT hostname, organization_id FROM domain JOIN link ON link.domain_id = domain.id WHERE link.id = ?'
 				)
-				.pluck()
-				.get(link) as string;
+				.get(link) as { hostname: string; organization_id: string };
 			db.transaction(() => {
-				for (const { at, hostname = own, path = 'menu', referrer = null, bot = false } of clicks) {
-					insert.run(link, hostname, path, referrer, Number(bot), at);
-					const site = referrer ? new URL(referrer).hostname : '';
-					if (!bot) count.run(link, Math.floor(at / 86_400_000), hostname, path, site);
+				for (const click of clicks) {
+					const {
+						at,
+						hostname = own.hostname,
+						path = 'menu',
+						referrer = null,
+						bot = false
+					} = click;
+					const { browser = '', os = '', device = '', campaign = '' } = click;
+					const known = (value: string) => (bot ? '' : value);
+					count.run(
+						JSON.stringify({
+							organizationId: own.organization_id,
+							linkId: link,
+							hour: Math.floor(at / 3_600_000),
+							hostname,
+							path,
+							site: known(referrer ? new URL(referrer).hostname : ''),
+							browser: known(browser),
+							os: known(os),
+							device: known(device),
+							utmSource: '',
+							utmMedium: '',
+							utmCampaign: known(campaign),
+							utmTerm: '',
+							utmContent: '',
+							country: '',
+							region: '',
+							city: '',
+							bot
+						})
+					);
 				}
 			})();
+		},
+
+		/** Deletes every click. */
+		forgetClicks() {
+			db.exec(
+				"INSERT INTO click_pending (kind, body) SELECT 'forget-organization', id FROM organization"
+			);
+		},
+
+		/**
+		 * Asks the counts something. Only the server can read their file while it runs, so this gets
+		 * a copy the way a backup does, which takes a moment.
+		 */
+		async inCounts<Row extends Record<string, unknown>>(query: string): Promise<Row[]> {
+			const counts = `${file}-clicks`;
+			const copy = path.join(directory, `counts-${randomBytes(4).toString('hex')}`);
+			await writeFile(`${counts}.request`, randomBytes(8).toString('hex'));
+			try {
+				await expect.poll(() => existsSync(`${counts}.snapshot`), { timeout: 10_000 }).toBe(true);
+				await rename(`${counts}.snapshot`, copy);
+			} finally {
+				await rm(`${counts}.request`, { force: true });
+			}
+			const instance = await DuckDBInstance.create(copy, { access_mode: 'READ_ONLY' });
+			const connection = await instance.connect();
+			try {
+				return (await connection.runAndReadAll(query)).getRowObjects() as Row[];
+			} finally {
+				connection.closeSync();
+				instance.closeSync();
+			}
 		},
 
 		/** Runs the reset-password command on the server. */
@@ -258,6 +317,14 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 
 		/** Runs the disable-two-factor command on the server. */
 		disableTwoFactor: (...parameters: string[]) => runCommand('disable-two-factor', parameters),
+
+		/** Ends the server at once, as when the power goes out. */
+		async kill() {
+			db.close();
+			server.kill('SIGKILL');
+			await exited;
+			await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+		},
 
 		async stop() {
 			db.close();

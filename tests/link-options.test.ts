@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { statOf, tableOf } from './support/analytics.ts';
 import { PASSWORD, startInstance, type Instance, type Visitor } from './support/instance.ts';
 
 let bub: Instance;
@@ -31,6 +32,7 @@ async function addLink(options: Record<string, string>, visitor = owner) {
 		.prepare('SELECT link_id FROM link_path WHERE path = ?')
 		.pluck()
 		.get(path.slice(1)) as string;
+	const analytics = async () => (await owner.get(`/o/market/links/${id}?period=all`)).body;
 	return {
 		id,
 		path,
@@ -38,11 +40,9 @@ async function addLink(options: Record<string, string>, visitor = owner) {
 		/** Saves the link with these options, and all others off. */
 		save: (options: Record<string, string>) =>
 			owner.submit(`/o/market/links/${id}?/save`, { destination, path, ...options }),
-		clicks: () =>
-			bub.db
-				.prepare('SELECT coalesce(sum(clicks), 0) FROM click_count WHERE link_id = ?')
-				.pluck()
-				.get(id),
+		analytics,
+		/** By people, as the page of the link counts them. */
+		clicks: async () => Number(statOf(await analytics(), 'Clicks') ?? 0),
 		row: async () =>
 			(await owner.get(`/o/market?q=${path.slice(1)}`)).body
 				.split('<li')
@@ -66,7 +66,7 @@ describe('a password', () => {
 			expect(reply.body).not.toContain(destination);
 		}
 		expect((await link.open()).body).toContain('<form method="post">');
-		expect(link.clicks()).toBe(0);
+		expect(await link.clicks()).toBe(0);
 	});
 
 	test('leads on when right, and is remembered by a cookie for every path', async () => {
@@ -74,11 +74,11 @@ describe('a password', () => {
 		const reply = await link.open({ form: { password } });
 		expect(reply).toMatchObject({ status: 302, headers: { location: destination } });
 		expect(reply.headers['set-cookie']![0]).toMatch(/Path=\/; HttpOnly; SameSite=Lax/);
-		expect(link.clicks()).toBe(1);
+		expect(await link.clicks()).toBe(1);
 
 		const cookie = cookieOf(reply);
 		expect(await link.open({ headers: { cookie } })).toMatchObject({ status: 302 });
-		expect(link.clicks()).toBe(2);
+		expect(await link.clicks()).toBe(2);
 		expect(await link.open({ headers: { cookie: `${cookie}x` } })).toMatchObject({ status: 200 });
 
 		const other = await addLink({ password });
@@ -96,7 +96,7 @@ describe('a password', () => {
 		}
 		const odd = await link.open({ form: { password }, headers: { 'content-type': 'text/plain' } });
 		expect(odd.status).toBe(403);
-		expect(link.clicks()).toBe(0);
+		expect(await link.clicks()).toBe(0);
 	});
 
 	test("can't be guessed quickly, however many attempts are sent at once", async () => {
@@ -135,8 +135,7 @@ describe('a password', () => {
 			form: { password, referrer: 'https://news.example/' },
 			referrer: `https://${host}${link.path}`
 		});
-		const sites = bub.db.prepare('SELECT site FROM click_count WHERE link_id = ?').pluck();
-		expect(sites.all(link.id)).toEqual(['news.example']);
+		expect(tableOf(await link.analytics(), 'Came from')).toEqual(['news.example: 1']);
 	});
 
 	test('stays when left empty, and locks everyone out again when changed', async () => {
@@ -181,7 +180,7 @@ describe('a use limit', () => {
 		const over = await link.open();
 		expect(over.status).toBe(404);
 		expect(over.body).toContain('There is no link here.');
-		expect(link.clicks()).toBe(2);
+		expect(await link.clicks()).toBe(2);
 		expect(await link.row()).toContain('Used up');
 	});
 
@@ -272,12 +271,12 @@ describe('an expiration URL', () => {
 			status: 302,
 			headers: { location: expiredUrl, 'cache-control': 'no-store', 'x-robots-tag': 'noindex' }
 		});
-		expect(expired.clicks()).toBe(0);
+		expect(await expired.clicks()).toBe(0);
 
 		const limited = await addLink({ maxUses: '1', expiredUrl });
 		expect((await limited.open()).headers.location).toBe(destination);
 		expect((await limited.open()).headers.location).toBe(expiredUrl);
-		expect(limited.clicks()).toBe(1);
+		expect(await limited.clicks()).toBe(1);
 	});
 
 	test("isn't used before the start, and goes when nothing ends the link", async () => {

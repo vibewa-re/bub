@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+	blob,
 	index,
 	integer,
 	primaryKey,
@@ -130,41 +131,32 @@ export const linkPath = sqliteTable(
 	]
 );
 
-export const click = sqliteTable(
-	'click',
-	{
-		id: integer('id').primaryKey({ autoIncrement: true }),
-		linkId: text('link_id')
-			.notNull()
-			.references(() => link.id, { onDelete: 'cascade' }),
-		/** Null for clicks from before aliases could be on other domains than their link. */
-		hostname: text('hostname'),
-		path: text('path').notNull(),
-		referrer: text('referrer'),
-		userAgent: text('user_agent'),
-		/** Kept, but left out of all numbers. */
-		bot: integer('bot', { mode: 'boolean' }).notNull().default(false),
-		createdAt: createdAt()
-	},
-	(table) => [index('click_link_idx').on(table.linkId, table.createdAt)]
-);
+/**
+ * Clicks that still have to be counted, and what else the counts have to be told, in this order.
+ * The counts are in a DuckDB file, which takes everything from here within seconds.
+ */
+export const clickPending = sqliteTable('click_pending', {
+	// Never used twice, because the counts remember the last one they took.
+	id: integer('id').primaryKey({ autoIncrement: true }),
+	/** `click`, `forget-links` or `forget-organization`. */
+	kind: text('kind').notNull(),
+	body: text('body').notNull()
+});
 
-/** How often people clicked, without bots. Kept up with every click, so that statistics are quick. */
-export const clickCount = sqliteTable(
-	'click_count',
-	{
-		linkId: text('link_id')
-			.notNull()
-			.references(() => link.id, { onDelete: 'cascade' }),
-		/** In UTC, counted from 1970. */
-		day: integer('day').notNull(),
-		hostname: text('hostname').notNull(),
-		path: text('path').notNull(),
-		/** The site people came from, or '' if unknown. */
-		site: text('site').notNull(),
-		clicks: integer('clicks').notNull()
-	},
-	(table) => [
-		primaryKey({ columns: [table.linkId, table.day, table.hostname, table.path, table.site] })
-	]
-);
+/**
+ * A single row with a random name for this database, which the file with the counts carries too.
+ * That is how bub notices a file that belongs to another database. It is added when the file is
+ * first set up, which is how bub notices that the file got lost later.
+ */
+export const clickStore = sqliteTable('click_store', {
+	id: text('id').primaryKey()
+});
+
+/**
+ * The file with the counts, in parts. Only a backup has any, so that it is a single file. bub puts
+ * the file back in its place when it starts with them.
+ */
+export const clickSnapshot = sqliteTable('click_snapshot', {
+	part: integer('part').primaryKey(),
+	data: blob('data', { mode: 'buffer' }).notNull()
+});
