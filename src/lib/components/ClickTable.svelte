@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import type { Snippet } from 'svelte';
 	import type { AnalyticsTable, FilterKey } from '#lib/analytics.ts';
 
 	export type ClickTab = {
@@ -9,14 +10,15 @@
 		table: AnalyticsTable;
 		/** What to say without any rows. */
 		empty?: string;
+		/** Shown in place of the rows, such as a map of them. */
+		content?: Snippet;
 	};
 </script>
 
 <script lang="ts">
 	import Maximize from '@lucide/svelte/icons/maximize-2';
-	import type { Snippet } from 'svelte';
 	import { Tabs } from 'bits-ui';
-	import { count, type AnalyticsRow } from '#lib/analytics.ts';
+	import { count, hasIcon, type AnalyticsRow } from '#lib/analytics.ts';
 	import ClickIcon from '#lib/components/ClickIcon.svelte';
 	import Drawer from '#lib/components/Drawer.svelte';
 
@@ -72,7 +74,7 @@
 						style:width="{(row.clicks / table.rows[0].clicks) * 100}%"
 						aria-hidden="true"
 					></span>
-					{#if key === 'source' || key === 'browser' || key === 'os' || key === 'device'}
+					{#if hasIcon(key)}
 						<ClickIcon of={key} {row} />
 					{/if}
 					<span class={['relative min-w-0 flex-1 truncate', row.removed && 'text-faded']}>
@@ -94,6 +96,8 @@
 		<p class="m-auto max-w-72 py-8 text-center text-balance text-faded">
 			{tab.empty ?? 'No clicks in this period'}
 		</p>
+	{:else if tab.content}
+		{@render tab.content()}
 	{:else}
 		{@render list(tab, tab.table.rows.slice(0, SHOWN))}
 		{#if tab.table.rows.length > SHOWN}
@@ -142,24 +146,27 @@
 			{:else}
 				<Tabs.Root
 					class="flex flex-1 flex-col"
-					bind:value={() => opened[index] ?? tabs[0].key, (key) => (opened[index] = key)}
+					bind:value={() => opened[index] ?? '0', (tab) => (opened[index] = tab)}
 				>
 					<Tabs.List class="mb-3 flex flex-wrap gap-1">
-						{#each tabs as { key, label } (key)}
+						{#each tabs as { label }, tab (label)}
 							<Tabs.Trigger
 								class="tap rounded-md px-2 py-0.5 text-sm font-medium text-faded hover:text-ink data-[state=active]:bg-white/10 data-[state=active]:text-ink"
-								value={key}
+								value={String(tab)}
 							>
 								{label}
 							</Tabs.Trigger>
 						{/each}
 					</Tabs.List>
-					{#each tabs as tab (tab.key)}
+					{#each tabs as tab, position (tab.label)}
 						<Tabs.Content
 							class="flex flex-1 flex-col not-data-[state=active]:hidden"
-							value={tab.key}
+							value={String(position)}
 						>
-							{@render panel(tab)}
+							<!-- Only once it is asked for, because a map is a lot to load. -->
+							{#if !tab.content || opened[index] === String(position)}
+								{@render panel(tab)}
+							{/if}
 						</Tabs.Content>
 					{/each}
 				</Tabs.Root>

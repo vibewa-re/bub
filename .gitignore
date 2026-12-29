@@ -22,7 +22,6 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
-# SQLite
+# SQLite, and the files next to it, such as the click counts
 *.db
-*.db-shm
-*.db-wal
+*.db-*

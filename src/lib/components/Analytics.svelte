@@ -15,6 +15,7 @@
 	import ClickChart from '#lib/components/ClickChart.svelte';
 	import ClickTable from '#lib/components/ClickTable.svelte';
 	import LinkFilter, { type Filter } from '#lib/components/LinkFilter.svelte';
+	import { locationCredits } from '#lib/location-sources.ts';
 	import Select from '#lib/components/Select.svelte';
 	import type { Analytics } from '#lib/server/analytics.ts';
 
@@ -47,7 +48,10 @@
 		utm_content: 'Content',
 		browser: 'Browser',
 		os: 'OS',
-		device: 'Size'
+		device: 'Size',
+		country: 'Country',
+		region: 'Region',
+		city: 'City'
 	};
 
 	/** The address of this page with some parameters changed, or left out if null. */
@@ -73,6 +77,7 @@
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- `base` is resolved
 		void goto(address, { reset: false });
 
+	let credit = $derived(analytics.locations && locationCredits[analytics.locations]);
 	let change = $derived(analytics.change);
 	const percent = new Intl.NumberFormat('en', { style: 'percent', maximumFractionDigits: 0 });
 	const oneDecimal = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
@@ -223,7 +228,47 @@
 			total={analytics.total}
 			href={toggled}
 		/>
-		<div class="grid min-w-0 lg:col-span-2">
+		{#if analytics.locations}
+			{#snippet map()}
+				{#await import('#lib/components/ClickMap.svelte')}
+					<p class="m-auto py-8 text-faded">Loading…</p>
+				{:then { default: ClickMap }}
+					<ClickMap
+						rows={analytics.tables.country.rows}
+						href={(country: string) => toggled('country', country)}
+					/>
+				{:catch}
+					<p class="m-auto py-8 text-faded">The map couldn't be loaded</p>
+				{/await}
+			{/snippet}
+			<ClickTable
+				groups={[
+					{
+						label: 'Locations',
+						tabs: [
+							{
+								key: 'country',
+								label: 'Countries',
+								noun: 'Country',
+								table: analytics.tables.country
+							},
+							{ key: 'region', label: 'Regions', noun: 'Region', table: analytics.tables.region },
+							{ key: 'city', label: 'Cities', noun: 'City', table: analytics.tables.city },
+							{
+								key: 'country',
+								label: 'Map',
+								noun: 'Country',
+								table: analytics.tables.country,
+								content: map
+							}
+						]
+					}
+				]}
+				total={analytics.total}
+				href={toggled}
+			/>
+		{/if}
+		<div class={['grid min-w-0', !analytics.locations && 'lg:col-span-2']}>
 			<ClickTable
 				groups={[
 					group('browser', 'Browsers', 'Browser', analytics.tables.browser),
@@ -235,5 +280,11 @@
 			/>
 		</div>
 	</div>
-	<p class="mt-3 text-center text-sm text-faded">Times are in UTC.</p>
+	<p class="mt-3 text-center text-sm text-faded">
+		Times are in UTC.
+		{#if credit}
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- another site -->
+			<a href={credit.url} target="_blank" rel="noreferrer">{credit.text}</a>.
+		{/if}
+	</p>
 {/if}

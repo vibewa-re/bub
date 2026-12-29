@@ -73,7 +73,7 @@ test('clicks are counted right away, stay after a restart, and go with their lin
 	bub.addClicks(menu, [{ at: Date.now() - 100 * DAY, browser: 'Firefox' }]);
 	expect(statOf(await page(), 'Clicks')).toBe('3');
 	expect(waiting()).toBe(0);
-	// Where the visitors were isn't looked up yet, but has its place.
+	// These addresses belong to no place.
 	expect(await bub.inCounts('SELECT DISTINCT country, region, city FROM click_count')).toEqual([
 		{ country: '', region: '', city: '' }
 	]);

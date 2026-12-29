@@ -6,6 +6,7 @@ import { countClick } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
 import { link } from '#lib/server/db/schema.ts';
 import { deviceOf, readHints } from '#lib/server/devices.ts';
+import { locationOf, unknownLocation } from '#lib/server/locations.ts';
 import { siteOf } from '#lib/server/sites.ts';
 
 /**
@@ -21,6 +22,8 @@ export function recordClick(
 		query
 	}: { organizationId: string; hostname: string; path: string; query: URLSearchParams },
 	headers: Headers,
+	/** Only used to look up where it is, and stored nowhere. */
+	address: string | null,
 	referrer = headers.get('referer')
 ) {
 	const createdAt = new Date();
@@ -28,11 +31,18 @@ export function recordClick(
 	const bot = isBot(userAgent, headers.get('sec-ch-ua'));
 	const about = {
 		...deviceOf(userAgent, readHints(headers)),
-		...campaignOf(query, destination)
+		...campaignOf(query, destination),
+		...(bot || !address ? unknownLocation : locationOf(address))
 	};
 
 	// Without a user agent and the like, the clicks of all bots share few rows.
-	const nothing = { browser: '', os: '', device: '', ...campaignOf(new URLSearchParams(), '') };
+	const nothing = {
+		browser: '',
+		os: '',
+		device: '',
+		...campaignOf(new URLSearchParams(), ''),
+		...unknownLocation
+	};
 
 	db.transaction((tx) => {
 		countClick({
@@ -43,10 +53,6 @@ export function recordClick(
 			path,
 			site: bot ? '' : siteOf(referrer),
 			...(bot ? nothing : about),
-			// Nothing looks these up yet.
-			country: '',
-			region: '',
-			city: '',
 			bot
 		});
 		if (bot) return;

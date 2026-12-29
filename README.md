@@ -93,7 +93,7 @@ bub then listens on `127.0.0.1:3000`. Set `BUB_PORT` in `.env` to use another po
 
 - send the traffic of bub's own domain and of all short domains there,
 - keep the original `Host` header, or links won't be found,
-- set `X-Forwarded-For` to the visitor's address, which the login rate limits rely on. With several proxies in a row, set `XFF_DEPTH` in `.env` to how many there are.
+- set `X-Forwarded-For` to the visitor's address, which the login rate limits and the [locations](#locations) rely on. With several proxies in a row, set `XFF_DEPTH` in `.env` to how many there are.
 
 #### Caddy
 
@@ -174,12 +174,23 @@ The Analytics page counts the clicks on all links of an organization, and each l
 - **Sources**: the sites that people came from, as far as their browsers say so.
 - **Campaigns**: the `utm_source`, `utm_medium`, `utm_campaign`, `utm_term` and `utm_content` of the short link that was opened, such as `go.example.com/menu?utm_campaign=winter`. Those missing there are taken from the link's destination. bub only counts them and doesn't pass them on.
 - **Browsers, operating systems and display sizes**: worked out from the `User-Agent` and `Sec-CH-UA` headers. Browsers don't tell their size in pixels there, so it is one of mobile, tablet, desktop and TV. An iPad counts as a Mac when it asks for desktop sites, which it does by default.
+- **Locations**: the country, region and city, as a list or on a map. See [below](#locations).
 
 Crawlers, link previews, scripts and other bots are recognized by the same headers. They are redirected as well, but only show up as a number of their own.
 
+### Locations
+
+bub finds out where a click comes from by the visitor's IP address. It looks that up in a database on your server, so it sends no address anywhere, and it stores only the place. With few clicks, a small town together with the hour and the browser can still point to a single person. Such databases are right about the country most of the time, but often only roughly about the city. Clicks through a VPN count for where that is.
+
+The database is the free one of [DB-IP](https://db-ip.com). bub downloads it when it first starts, which is about 60 MB, and replaces it every month. An administrator can switch to GeoLite from [MaxMind](https://www.maxmind.com) under Instance settings, which needs a free account there, or turn locations off. MaxMind's terms don't allow keeping old databases, so if bub can't get a new one for 30 days, it deletes the one it has. Clicks from before the database was there, or while locations were off, stay without one.
+
+The file lies next to bub's database, such as `bub.db-locations`, and takes about 125 MB on the disk, or twice that for a moment while it is replaced. bub only downloads it with 250 MB of free disk space. bub reads only the parts it needs from it, so it takes hardly any memory. It isn't in backups, because bub can always download it again. To download it, the server has to reach `download.db-ip.com`, or for MaxMind `download.maxmind.com` and the storage at Cloudflare that this leads to.
+
+Behind a proxy, bub has to [know the visitor's address](#with-your-own-proxy), or every location is unknown or that of the proxy.
+
 ## Click history
 
-bub doesn't keep clicks on their own. It counts how many there were in each hour on each link, by the domain and path that were opened, the site they came from, their campaign and the browser, system and display size. It stores no IP address, no user agent and no full address of the page someone came from. That is also why bub counts clicks and not visitors.
+bub doesn't keep clicks on their own. It counts how many there were in each hour on each link, by the domain and path that were opened, the site they came from, their campaign, the browser, system and display size, and the [location](#locations). It stores no IP address, no user agent and no full address of the page someone came from. That is also why bub counts clicks and not visitors.
 
 The counts stay until their link is deleted, unless an administrator sets a limit under Instance settings. Older ones are then deleted automatically, within an hour after a day (in UTC) gets too old.
 
@@ -232,13 +243,13 @@ For people who didn't set a picture, an administrator can turn on those from [Gr
 
 ## Memory and disk space
 
-The counts are in a [DuckDB](https://duckdb.org) file next to the database, such as `bub.db-clicks`. DuckDB adds up millions of clicks in a fraction of a second, whatever they are filtered by, and is part of bub, so there is nothing to install or to look after. New clicks show up right away. A million clicks take about 10 MB. If the file gets lost or can't be opened as what it is, bub says so in its log, keeps what it can't read next to it and starts counting anew. To get the counts back, [restore a backup](#backups). bub doesn't start while another program has the file open, such as a second bub with the same database.
+The counts are in a [DuckDB](https://duckdb.org) file next to the database, such as `bub.db-clicks`. DuckDB adds up millions of clicks in a fraction of a second, whatever they are filtered by, and is part of bub, so there is nothing to install or to look after. New clicks show up right away. A million clicks take about 10 to 15 MB. If the file gets lost or can't be opened as what it is, bub says so in its log, keeps what it can't read next to it and starts counting anew. To get the counts back, [restore a backup](#backups). bub doesn't start while another program has the file open, such as a second bub with the same database.
 
 After an update or a restore, bub gives unused space in the database back to the disk, during which no link can be opened: about a second per 100 MB that stay. With more than 256 MB it leaves the space for what is added later, and says so in its log.
 
 bub takes about 160 MB of memory, and up to about 300 MB while someone looks at analytics. To change how much of that adding up clicks may use, set `ANALYTICS_MEMORY_MB` in `.env` and run `docker compose up -d`. It is `128` if not set and at least `64`. Less makes large periods slower.
 
-These are full page loads with made-up clicks on 500 links within a year, on four processor cores:
+These are full page loads with made-up clicks on 500 links within a year, on four processor cores. They were measured without locations, which add about 4 MB per million clicks:
 
 |                                    | 1 million clicks | 10 million clicks |
 | ---------------------------------- | ---------------- | ----------------- |

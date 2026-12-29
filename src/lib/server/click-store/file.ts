@@ -32,7 +32,7 @@ export type Click = {
 	utmCampaign: string;
 	utmTerm: string;
 	utmContent: string;
-	/** Where the visitor was. Nothing finds that out yet, so all three are '', which means unknown. */
+	/** Where the visitor was: a code such as 'US', and two names. Each is '' if unknown. */
 	country: string;
 	region: string;
 	city: string;

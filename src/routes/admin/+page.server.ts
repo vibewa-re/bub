@@ -6,9 +6,16 @@ import { deleteOldClicks } from '#lib/server/click-retention.ts';
 import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/schema.ts';
 import { getEmailConfig, isEmailOn } from '#lib/server/email/config.ts';
+import {
+	checkMaxmindAccount,
+	getMaxmindAccount,
+	locationStatus,
+	saveLocationSource
+} from '#lib/server/locations.ts';
 import { text } from '#lib/server/form.ts';
 import { parseHostname } from '#lib/server/hostname.ts';
 import { getSettings, saveSettings } from '#lib/server/settings.ts';
+import { locationSources } from '#lib/location-sources.ts';
 import { siteIconSources } from '#lib/site-icons.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -20,6 +27,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		signupDomains,
 		showGravatars,
 		siteIcons,
+		locationSource,
 		clickRetentionDays
 	} = getSettings();
 	const email = await getEmailConfig();
@@ -30,7 +38,12 @@ export const load: PageServerLoad = async ({ locals }) => {
 			signupDomains,
 			showGravatars,
 			siteIcons,
+			locationSource,
 			clickRetentionDays
+		},
+		locations: {
+			...locationStatus(),
+			maxmindAccountId: (await getMaxmindAccount())?.accountId ?? null
 		},
 		emailOn: isEmailOn(),
 		emailProvider: email?.provider ?? null,
@@ -83,6 +96,31 @@ export const actions: Actions = {
 		const siteIcons = siteIconSources.find((source) => source === chosen);
 		if (!siteIcons) return fail(400, { iconsMessage: 'Choose where site icons come from.' });
 		saveSettings({ siteIcons });
+	},
+	locations: async ({ locals, request }) => {
+		requireInstanceAdmin(locals);
+		const data = await request.formData();
+		const chosen = text(data, 'source');
+		const source = locationSources.find((source) => source === chosen);
+		if (!source) return fail(400, { locationsMessage: 'Choose where locations come from.' });
+
+		// Kept while another source is chosen, to be able to go back.
+		let account = await getMaxmindAccount();
+		if (source === 'maxmind') {
+			const accountId = text(data, 'accountId').trim();
+			if (!/^\d+$/.test(accountId)) {
+				return fail(400, { locationsMessage: 'Enter the account ID, which is a number.' });
+			}
+			// The saved key never reaches the browser, so an empty field keeps it.
+			const licenseKey =
+				text(data, 'licenseKey').trim() ||
+				(account?.accountId === accountId ? account.licenseKey : '');
+			if (!licenseKey) return fail(400, { locationsMessage: 'Enter the license key.' });
+			account = { accountId, licenseKey };
+			const locationsMessage = await checkMaxmindAccount(account);
+			if (locationsMessage) return fail(400, { locationsMessage });
+		}
+		await saveLocationSource(source, account);
 	},
 	clicks: async ({ locals, request }) => {
 		requireInstanceAdmin(locals);

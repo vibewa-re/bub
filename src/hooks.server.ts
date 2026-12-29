@@ -6,6 +6,7 @@ import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { CLIENT_IP_HEADER, currentAuth } from '#lib/server/auth.ts';
 import { scheduleClickDeletion } from '#lib/server/click-retention.ts';
 import { startClickStore } from '#lib/server/click-store.ts';
+import { startLocations } from '#lib/server/locations.ts';
 import { db } from '#lib/server/db/index.ts';
 import { appHostname, requestHostname, serveShortDomain } from '#lib/server/router.ts';
 
@@ -20,6 +21,7 @@ export const init: ServerInit = async () => {
 	migrate(db, { migrationsFolder: 'drizzle' });
 	await startClickStore();
 	scheduleClickDeletion();
+	startLocations();
 };
 
 /**

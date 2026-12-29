@@ -1,8 +1,7 @@
 import { eq, inArray } from 'drizzle-orm';
-import { symmetricDecrypt, symmetricEncrypt } from 'better-auth/crypto';
-import { BETTER_AUTH_SECRET } from '$app/env/private';
 import { db } from '#lib/server/db/index.ts';
 import { session, user } from '#lib/server/db/schema.ts';
+import { seal, unseal } from '#lib/server/sealed.ts';
 import { getSettings, saveSettings } from '#lib/server/settings.ts';
 
 export type EmailConfig = { fromName: string; fromAddress: string } & (
@@ -23,22 +22,9 @@ export type PendingEmail = { config: EmailConfig; code: string; userId: string; 
 
 export const isEmailOn = () => getSettings().email !== null;
 
-const seal = (value: EmailConfig | PendingEmail) =>
-	symmetricEncrypt({ key: BETTER_AUTH_SECRET, data: JSON.stringify(value) });
-
-/** Null when nothing is stored, or when BETTER_AUTH_SECRET changed since it was. */
-async function open<T>(sealed: string | null): Promise<T | null> {
-	if (sealed === null) return null;
-	try {
-		return JSON.parse(await symmetricDecrypt({ key: BETTER_AUTH_SECRET, data: sealed })) as T;
-	} catch (cause) {
-		console.error('Email settings cannot be decrypted; set them up again.', cause);
-		return null;
-	}
-}
-
-export const getEmailConfig = () => open<EmailConfig>(getSettings().email);
-export const getPendingEmail = () => open<PendingEmail>(getSettings().emailPending);
+const NAME = 'Email settings';
+export const getEmailConfig = () => unseal<EmailConfig>(getSettings().email, NAME);
+export const getPendingEmail = () => unseal<PendingEmail>(getSettings().emailPending, NAME);
 
 export async function setPendingEmail(pending: PendingEmail | null) {
 	saveSettings({ emailPending: pending && (await seal(pending)) });
