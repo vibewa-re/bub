@@ -142,10 +142,12 @@ export function restoreSnapshot() {
 	const file = openSync(restored, 'w');
 	// One at a time, because together they can be larger than the memory.
 	for (const { part } of parts) {
-		writeSync(
-			file,
-			db.select().from(clickSnapshot).where(eq(clickSnapshot.part, part)).get()!.data
-		);
+		const { data } = db.select().from(clickSnapshot).where(eq(clickSnapshot.part, part)).get()!;
+		// A write can stop short without failing, as on a full disk. The next one then fails,
+		// which keeps the backup's copy in the database for another try.
+		for (let written = 0; written < data.length;) {
+			written += writeSync(file, data, written);
+		}
 	}
 	// On the disk before its only other copy is deleted.
 	fsyncSync(file);

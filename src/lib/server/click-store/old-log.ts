@@ -110,6 +110,8 @@ type Logged = {
 	createdAt: number;
 };
 
+/** How many user agents are remembered at once. */
+const MOST_SENDERS = 10_000;
 /** What a user agent says about who sent it, which takes a while to work out. Few are unique. */
 const senders = new Map<string | null, { bot: boolean; device: ReturnType<typeof deviceOf> }>();
 
@@ -117,6 +119,8 @@ function clickOf(logged: Logged): Click {
 	const { organizationId, linkId, hostname, path, userAgent, referrer, createdAt } = logged;
 	let sender = senders.get(userAgent);
 	if (!sender) {
+		// A long log can have more of them than fit into memory.
+		if (senders.size >= MOST_SENDERS) senders.clear();
 		sender = { bot: isBot(userAgent), device: deviceOf(userAgent) };
 		senders.set(userAgent, sender);
 	}
