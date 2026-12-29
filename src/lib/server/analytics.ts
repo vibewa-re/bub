@@ -18,6 +18,7 @@ import {
 import { db } from '#lib/server/db/index.ts';
 import { domain, link, linkPath } from '#lib/server/db/schema.ts';
 import { addressesOf } from '#lib/server/links.ts';
+import { shownLocations } from '#lib/server/locations.ts';
 import { getSettings } from '#lib/server/settings.ts';
 
 /** Longer ranges are shown per month, to keep the chart readable. */
@@ -93,7 +94,8 @@ export async function analyticsOf(
 	const table = (key: Dimension): AnalyticsTable => {
 		// Most clicks have no campaign, which isn't one worth listing.
 		if (key.startsWith('utm_')) found[key].delete('');
-		const { top, more } = topOf(found[key]);
+		// The map shows every country, not only the first ones.
+		const { top, more } = topOf(found[key], key === 'country' ? Infinity : MAX_ROWS);
 		return { rows: top.map((row) => ({ ...row, label: labelOf(key, row.value) })), more };
 	};
 
@@ -112,6 +114,8 @@ export async function analyticsOf(
 		/** Whether there was ever a click, no matter the period and the filters. */
 		clicked: oldest !== null,
 		filters,
+		/** Whose data the locations come from, or null if they aren't shown. */
+		locations: shownLocations(),
 		links: linkId ? null : linkTable(targets),
 		paths: linkId ? pathTable(targets, addresses.map(nameOf)) : null,
 		tables: Object.fromEntries(dimensionKeys.map((key) => [key, table(key)])) as Record<
@@ -145,11 +149,11 @@ function nameOf(address: { hostname: string; path: string } | undefined): string
 }
 
 /** The values with the most clicks. */
-function topOf(counts: Map<string, number>) {
+function topOf(counts: Map<string, number>, most = MAX_ROWS) {
 	const sorted = [...counts]
 		.map(([value, clicks]) => ({ value, clicks }))
 		.sort((a, b) => b.clicks - a.clicks || (a.value < b.value ? -1 : 1));
-	return { top: sorted.slice(0, MAX_ROWS), more: sorted.length > MAX_ROWS };
+	return { top: sorted.slice(0, most), more: sorted.length > most };
 }
 
 function linkTable(counts: Map<string, number>): AnalyticsTable {

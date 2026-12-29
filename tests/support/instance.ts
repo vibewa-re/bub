@@ -114,7 +114,7 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	const dnsRecords: Records = { txt: {}, cname: {}, ns: {}, here: [], outdated: {} };
 	const writeDns = () => writeFile(dnsFile, JSON.stringify(dnsRecords));
 	await writeDns();
-	const stubs = ['dns', 'gravatar', 'remote-pictures'].flatMap((name) => [
+	const stubs = ['dns', 'gravatar', 'remote-pictures', 'locations'].flatMap((name) => [
 		'--import',
 		pathToFileURL(path.resolve(`tests/support/${name}.ts`)).href
 	]);
@@ -240,6 +240,9 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 				os?: string;
 				device?: string;
 				campaign?: string;
+				country?: string;
+				region?: string;
+				city?: string;
 			}[]
 		) {
 			const count = db.prepare("INSERT INTO click_pending (kind, body) VALUES ('click', ?)");
@@ -258,6 +261,7 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 						bot = false
 					} = click;
 					const { browser = '', os = '', device = '', campaign = '' } = click;
+					const { country = '', region = '', city = '' } = click;
 					const known = (value: string) => (bot ? '' : value);
 					count.run(
 						JSON.stringify({
@@ -275,9 +279,9 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 							utmCampaign: known(campaign),
 							utmTerm: '',
 							utmContent: '',
-							country: '',
-							region: '',
-							city: '',
+							country: known(country),
+							region: known(region),
+							city: known(city),
 							bot
 						})
 					);

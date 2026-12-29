@@ -10,8 +10,8 @@ import { connect } from './file.ts';
 import { countsToRead } from './old-log.ts';
 import { upToDate } from './queue.ts';
 
-/** How many values are read for each table. More than any of them shows. */
-const MOST = 200;
+/** How many values are read for each table. More than any of them shows, and than there are countries. */
+const MOST = 300;
 /**
  * How many questions DuckDB answers at once. Few, because each keeps one of the threads busy that
  * Node.js shares with reading files and checking passwords.
@@ -46,7 +46,10 @@ export type Reading = {
 	bots: number;
 };
 
-/** Where each dimension is found in DuckDB. */
+/**
+ * Where each dimension is found in DuckDB. Several places share a name, so regions and cities
+ * include what they are part of, such as `US|Oregon|Portland`.
+ */
 const columns = {
 	source: 'site',
 	utm_campaign: 'utm_campaign',
@@ -56,8 +59,17 @@ const columns = {
 	utm_content: 'utm_content',
 	browser: 'browser',
 	os: 'os',
-	device: 'device'
+	device: 'device',
+	country: 'country',
+	region: "CASE WHEN region = '' THEN '' ELSE country || '|' || region END",
+	city: "CASE WHEN city = '' THEN '' ELSE country || '|' || region || '|' || city END"
 } as const satisfies Record<Dimension, string>;
+
+/** What the columns made of several are made of. */
+const parts: Partial<Record<Dimension, string>> = {
+	region: 'country, region',
+	city: 'country, region, city'
+};
 
 /** Connections that aren't reading anything right now. */
 const idle: DuckDBConnection[] = [];
@@ -122,10 +134,10 @@ export async function readClicks(scope: Scope, range: Range, hourly: boolean): P
 	await upToDate();
 	const { where, parameters } = conditionOf(scope, range);
 	const from = `FROM ${countsToRead()} WHERE ${where}`;
-	const top = (value: string, extra = '') =>
+	const top = (value: string, source = from) =>
 		select<[string, number, bigint]>(
 			`SELECT ${value} AS value, sum(clicks)::DOUBLE AS clicks, count(*) OVER () AS found
-			${from} ${extra} GROUP BY value HAVING sum(clicks) > 0
+			${source} GROUP BY value HAVING sum(clicks) > 0
 			ORDER BY clicks DESC, value LIMIT ${MOST}`,
 			parameters
 		);
@@ -136,10 +148,16 @@ export async function readClicks(scope: Scope, range: Range, hourly: boolean): P
 			parameters
 		),
 		top(scope.linkId ? ADDRESS : 'link_id'),
-		...dimensionKeys.map((key) =>
+		...dimensionKeys.map((key) => {
 			// Most clicks have no campaign, and those aren't listed.
-			top(columns[key], key.startsWith('utm_') ? `AND ${columns[key]} <> ''` : '')
-		)
+			if (key.startsWith('utm_')) return top(columns[key], `${from} AND ${columns[key]} <> ''`);
+			// Putting names together takes far longer than adding up, so only once for each place.
+			const grouped = parts[key];
+			return top(
+				columns[key],
+				grouped && `FROM (SELECT ${grouped}, sum(clicks) AS clicks ${from} GROUP BY ${grouped})`
+			);
+		})
 	]);
 	const counted = (rows: [string, number, bigint][]) =>
 		new Map(rows.map(([value, clicks]) => [value, clicks]));

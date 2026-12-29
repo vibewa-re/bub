@@ -66,7 +66,7 @@ export async function serveShortDomain(event: RequestEvent, hostname: string): P
 
 	if (method === 'GET') {
 		const query = event.url.searchParams;
-		recordClick(target, { ...site, path, query }, event.request.headers);
+		recordClick(target, { ...site, path, query }, event.request.headers, addressOf(event));
 	}
 	return redirectTo(target);
 }
@@ -101,11 +101,21 @@ async function unlock(
 		target,
 		{ ...site, path, query: event.url.searchParams },
 		event.request.headers,
+		addressOf(event),
 		referrer || null
 	);
 	const response = redirectTo(target);
 	response.headers.set('set-cookie', unlockCookie(link));
 	return response;
+}
+
+/** The visitor's address, or null if the proxy doesn't tell, which is no reason to refuse a link. */
+function addressOf(event: RequestEvent): string | null {
+	try {
+		return event.getClientAddress();
+	} catch {
+		return null;
+	}
 }
 
 function findLink(domainId: string, path: string) {

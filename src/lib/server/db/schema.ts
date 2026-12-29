@@ -9,6 +9,7 @@ import {
 	uniqueIndex,
 	type AnySQLiteColumn
 } from 'drizzle-orm/sqlite-core';
+import { locationSources } from '../../location-sources';
 import { siteIconSources } from '../../site-icons';
 import { organization, user } from './auth.schema';
 
@@ -36,6 +37,10 @@ export const settings = sqliteTable('settings', {
 	showGravatars: integer('show_gravatars', { mode: 'boolean' }).notNull().default(false),
 	/** Which service browsers get the icons of links' destinations from. */
 	siteIcons: text('site_icons', { enum: siteIconSources }).notNull().default('duckduckgo'),
+	/** Whose database tells where clicks come from. */
+	locationSource: text('location_source', { enum: locationSources }).notNull().default('dbip'),
+	/** The MaxMind account that downloads it, encrypted because it holds a license key. */
+	maxmind: text('maxmind'),
 	/** How long clicks are kept. Null means until their link is deleted. */
 	clickRetentionDays: integer('click_retention_days'),
 	/** The active email settings, encrypted because they hold credentials. Null means email is off. */

@@ -9,6 +9,8 @@ const defaults: Settings = {
 	signupDomains: [],
 	showGravatars: false,
 	siteIcons: 'duckduckgo',
+	locationSource: 'dbip',
+	maxmind: null,
 	clickRetentionDays: null,
 	email: null,
 	emailPending: null

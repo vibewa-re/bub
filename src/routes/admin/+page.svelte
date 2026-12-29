@@ -10,6 +10,7 @@
 	import Select from '#lib/components/Select.svelte';
 	import { providerNames } from '#lib/email-providers.ts';
 	import { retentionPeriods } from '#lib/retention-periods.ts';
+	import { locationCredits } from '#lib/location-sources.ts';
 	import { saving } from '#lib/saving.ts';
 	import type { PageProps } from './$types';
 
@@ -26,6 +27,20 @@
 		{ value: 'google', label: 'Google' },
 		{ value: 'none', label: "Nowhere, don't show icons" }
 	];
+
+	let locationSource = $state<string>(untrack(() => data.settings.locationSource));
+	let accountId = $state(untrack(() => data.locations.maxmindAccountId ?? ''));
+	let licenseKey = $state('');
+	const locationOptions = [
+		{ value: 'dbip', label: 'DB-IP' },
+		{ value: 'maxmind', label: 'MaxMind GeoLite' },
+		{ value: 'none', label: "Nowhere, don't find out locations" }
+	];
+	let locationsChanged = $derived(
+		locationSource !== data.settings.locationSource ||
+			(locationSource === 'maxmind' &&
+				(accountId !== (data.locations.maxmindAccountId ?? '') || licenseKey !== ''))
+	);
 
 	const keepOptions = [
 		{ value: 'forever', label: 'Until their link is deleted' },
@@ -129,6 +144,77 @@
 		<button class={['button', siteIcons === data.settings.siteIcons && 'quiet']}>
 			Save site icons
 		</button>
+	</form>
+
+	<form
+		class="form mt-8 max-w-xl"
+		method="post"
+		action="?/locations"
+		{@attach saving('Locations saved', () => (licenseKey = ''))}
+	>
+		<h2>Locations</h2>
+		<div class="grid gap-1.5">
+			<label class="field">
+				Find out where clicks come from with
+				<Select name="source" options={locationOptions} bind:value={locationSource} />
+			</label>
+			<small class="text-faded">
+				{#if locationSource === 'none'}
+					Analytics then don't show locations, and new clicks are counted without one
+				{:else}
+					bub downloads a database of about 125 MB and looks up addresses in there, so it sends
+					nobody's address anywhere
+				{/if}
+			</small>
+		</div>
+		{#if locationSource === 'maxmind'}
+			<label class="field">
+				Account ID
+				<input
+					name="accountId"
+					bind:value={accountId}
+					inputmode="numeric"
+					autocomplete="off"
+					required
+				/>
+			</label>
+			<label class="field">
+				License key
+				<input
+					type="password"
+					name="licenseKey"
+					bind:value={licenseKey}
+					placeholder={data.locations.maxmindAccountId ? 'Saved' : ''}
+					autocomplete="off"
+					required={!data.locations.maxmindAccountId}
+				/>
+				<small class="block text-faded">
+					Both are free with a
+					<a href="https://www.maxmind.com/en/geolite-free-ip-geolocation-data">GeoLite account</a>
+				</small>
+			</label>
+		{/if}
+		{#if data.settings.locationSource !== 'none'}
+			<p class="text-sm text-faded">
+				{#if data.locations.inUse}
+					In use: {locationCredits[data.locations.inUse.source].name}, from {data.locations.inUse.builtAt
+						.toISOString()
+						.slice(0, 10)}.
+				{:else if !data.locations.problem}
+					The database is being downloaded. Until then, locations are unknown.
+				{/if}
+				{#if data.locations.problem}
+					<span class="text-signal">{data.locations.problem}</span>
+					{#if data.locations.nextTry}
+						bub tries again at {data.locations.nextTry.toISOString().slice(11, 16)} UTC.
+					{:else}
+						bub is trying again.
+					{/if}
+				{/if}
+			</p>
+		{/if}
+		<p class="error" role="alert">{form?.locationsMessage ?? ''}</p>
+		<button class={['button', !locationsChanged && 'quiet']}>Save locations</button>
 	</form>
 
 	<section class="form mt-8 max-w-xl">
