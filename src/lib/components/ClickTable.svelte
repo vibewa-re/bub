@@ -142,7 +142,10 @@
 	{#each groups as { label, tabs }, index (label)}
 		<Tabs.Content class="flex flex-1 flex-col not-data-[state=active]:hidden" value={String(index)}>
 			{#if tabs.length === 1}
-				{@render panel(tabs[0])}
+				<!-- Only while it is open, because a map is a lot to draw. -->
+				{#if !tabs[0].content || group === String(index)}
+					{@render panel(tabs[0])}
+				{/if}
 			{:else}
 				<Tabs.Root
 					class="flex flex-1 flex-col"
@@ -163,10 +166,7 @@
 							class="flex flex-1 flex-col not-data-[state=active]:hidden"
 							value={String(position)}
 						>
-							<!-- Only once it is asked for, because a map is a lot to load. -->
-							{#if !tab.content || opened[index] === String(position)}
-								{@render panel(tab)}
-							{/if}
+							{@render panel(tab)}
 						</Tabs.Content>
 					{/each}
 				</Tabs.Root>
