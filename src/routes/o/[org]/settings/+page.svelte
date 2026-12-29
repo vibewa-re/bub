@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import OrganizationIcon from '#lib/components/OrganizationIcon.svelte';
+	import PictureForm from '#lib/components/PictureForm.svelte';
 	import { saving } from '#lib/saving.ts';
 	import type { PageProps } from './$types';
 
@@ -31,6 +33,16 @@
 	<p class="error" role="alert">{form?.message ?? ''}</p>
 	<button class={['button', name === data.org.name && 'quiet']}>Save name</button>
 </form>
+
+<PictureForm title="Icon" noun="icon" picture={data.picture} message={form?.pictureMessage}>
+	{#snippet preview(src)}
+		<OrganizationIcon
+			class="size-16 text-3xl"
+			name={data.org.name}
+			src={src ?? data.picture?.src}
+		/>
+	{/snippet}
+</PictureForm>
 
 <div class="mt-8">
 	<ConfirmDialog title="Delete organization" action="?/delete" done="Organization deleted">

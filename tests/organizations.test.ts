@@ -41,7 +41,7 @@ test('a deleted organization takes everything with it, and nothing else', async 
 	const kept = await bub.createOrganization(owner, 'Kept');
 	await addVisitedLink(kept, 'kept.localhost');
 	await bub.invite(owner, kept, emailOf('Later'));
-	const tables = ['organization', 'member', 'invitation', 'domain', 'link', 'link_path'];
+	const tables = ['organization', 'member', 'invitation', 'domain', 'link', 'link_path', 'picture'];
 	const contents = () =>
 		tables.map((table) => bub.db.prepare(`SELECT * FROM "${table}" ORDER BY 1, 2`).all());
 	const counted = () =>
@@ -54,6 +54,9 @@ test('a deleted organization takes everything with it, and nothing else', async 
 
 	const doomed = await bub.createOrganization(owner, 'Doomed');
 	await addVisitedLink(doomed, 'doomed.localhost');
+	const icon = new FormData();
+	icon.set('file', new Blob([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1')]), 'icon.png');
+	expect((await owner.submit(`/o/${doomed}/settings?/picture`, icon)).status).toBe(200);
 	const member = await bub.signUp('Member');
 	const joined = await bub.invite(owner, doomed, emailOf('Member'));
 	expect((await member.submit(`/invite/${joined}`)).status).toBe(303);

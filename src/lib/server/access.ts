@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { member, organization, user } from '#lib/server/db/schema.ts';
+import { organizationIcon } from '#lib/server/pictures.ts';
 
 const rank = { viewer: 0, editor: 1, admin: 2 };
 export type Role = keyof typeof rank;
@@ -27,13 +28,14 @@ export function requireInstanceAdmin(locals: App.Locals) {
 
 export function listOrganizations(email: string) {
 	return db
-		.select({ name: organization.name, slug: organization.slug })
+		.select({ id: organization.id, name: organization.name, slug: organization.slug })
 		.from(member)
 		.innerJoin(organization, eq(organization.id, member.organizationId))
 		.innerJoin(user, eq(user.id, member.userId))
 		.where(eq(user.email, email.toLowerCase()))
 		.orderBy(asc(organization.name))
-		.all();
+		.all()
+		.map(({ id, ...row }) => ({ ...row, icon: organizationIcon(id) }));
 }
 
 /** Where someone lands after signing in: their only organization, or the list. */

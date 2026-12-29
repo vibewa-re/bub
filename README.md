@@ -8,7 +8,7 @@ A self-hostable link shortener for teams. Early in development.
 
 ![The analytics of a single link, with its clicks per day, paths, sources and display sizes](docs/screenshots/link.png)
 
-Organizations own domains, and domains hold links. Members are viewers, editors (manage links) or admins (also manage domains and members, and can rename or delete the organization).
+Organizations own domains, and domains hold links. Members are viewers, editors (manage links) or admins (also manage domains and members, and can rename the organization, set its icon or delete it).
 
 The first account created on an instance becomes its administrator, so sign up before you share the address. Administrators can appoint others and decide in the instance settings whether everyone may create organizations, and who may sign up: anyone, only invited people, or only addresses at certain email domains. An invitation link always lets its recipient sign up. When signups are limited to email domains, people at those domains can only change their address to another one there. People join an existing organization through an invitation link from one of its admins. Everyone can delete their own account, except the only administrator of the instance and the only admin of an organization.
 
@@ -221,7 +221,14 @@ People can also add passkeys, to log in with a fingerprint, face, screen lock or
 
 ## Avatars
 
-The user menu and the links people created show their initial. An administrator can turn on profile pictures from [Gravatar](https://gravatar.com) under Instance settings. bub then asks gravatar.com for them with a hash of each person's email address, keeps them for an hour and serves them itself. Browsers never contact Gravatar or see the hashes. People without a Gravatar keep their initial.
+Everyone can set a profile picture on their account page, and admins can set an icon for their organization in its settings. Until then, bub shows the first letter of the name. Either works in two ways:
+
+- **Upload a picture.** The browser cuts it to a square of at most 256 pixels before sending it.
+- **Enter the address of a picture**, starting with `https://`. bub downloads the picture once, up to 1 MB, so browsers never contact that site. If the picture there changes, save the address again. bub only connects to public addresses, not to others in the server's network.
+
+bub keeps the pictures in the database, so [backups](#backups) include them, and only shows them to people who are logged in.
+
+For people who didn't set a picture, an administrator can turn on those from [Gravatar](https://gravatar.com) under Instance settings. bub then asks gravatar.com for them with a hash of each person's email address, keeps them for an hour and serves them itself. Browsers never contact Gravatar or see the hashes. People without a Gravatar keep their initial.
 
 ## Memory and disk space
 

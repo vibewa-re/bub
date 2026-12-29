@@ -6,7 +6,7 @@ import { domain, link, linkPath, user } from '#lib/server/db/schema.ts';
 import type { Creator, LinkAddress, LinkState } from '#lib/link-options.ts';
 import { canHoldLinks } from '#lib/server/domains.ts';
 import { text } from '#lib/server/form.ts';
-import { avatarUrl } from '#lib/server/gravatar.ts';
+import { avatarUrl } from '#lib/server/pictures.ts';
 
 /** Returns the absolute http(s) URL, or null when the input is not one. */
 export function parseWebUrl(input: string): string | null {

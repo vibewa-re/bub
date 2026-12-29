@@ -13,6 +13,7 @@ import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/schema.ts';
 import { changeEmail } from '#lib/server/email-change.ts';
 import { text } from '#lib/server/form.ts';
+import { chosenPicture, removePicture, savePicture } from '#lib/server/pictures.ts';
 import {
 	authenticatorSetup,
 	listPasskeys,
@@ -27,6 +28,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 	return {
 		name,
 		email,
+		picture: chosenPicture({ userId: id }),
 		twoFactor,
 		recoveryCodesLeft: twoFactor ? (await recoveryCodes(id)).length : 0,
 		passkeys: listPasskeys(id),
@@ -40,6 +42,14 @@ export const actions: Actions = {
 		const name = text(await event.request.formData(), 'name').trim();
 		if (!name) return fail(400, { nameMessage: 'Enter your name.' });
 		db.update(user).set({ name }).where(eq(user.id, id)).run();
+	},
+	picture: async (event) => {
+		const { id } = requireUser(event.locals);
+		return savePicture({ userId: id }, await event.request.formData());
+	},
+	removePicture: (event) => {
+		const { id } = requireUser(event.locals);
+		removePicture({ userId: id });
 	},
 	email: async (event) => {
 		const current = requireUser(event.locals);

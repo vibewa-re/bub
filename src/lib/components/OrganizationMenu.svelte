@@ -3,8 +3,9 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import { DropdownMenu } from 'bits-ui';
 	import { resolve } from '$app/paths';
+	import OrganizationIcon from '#lib/components/OrganizationIcon.svelte';
 
-	type Organization = { name: string; slug: string };
+	type Organization = { name: string; slug: string; icon?: string };
 
 	let {
 		current,
@@ -13,21 +14,12 @@
 	}: { current: Organization; organizations: Organization[]; canCreate: boolean } = $props();
 </script>
 
-{#snippet tile(name: string, size: string)}
-	<span
-		class={['grid flex-none place-items-center rounded-md bg-yellow font-bold text-navy', size]}
-		aria-hidden="true"
-	>
-		{[...name][0]?.toUpperCase()}
-	</span>
-{/snippet}
-
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger
 		aria-label="{current.name}, switch organization"
 		class="mb-2 flex w-full items-center gap-2.5 rounded-lg bg-white/10 p-1.5 text-left leading-tight hover:bg-white/20 data-[state=open]:bg-white/20"
 	>
-		{@render tile(current.name, 'size-8 text-lg')}
+		<OrganizationIcon class="size-8 text-lg" name={current.name} src={current.icon} />
 		<span class="flex-1 truncate font-semibold">{current.name}</span>
 		<ChevronDown class="size-5 flex-none" />
 	</DropdownMenu.Trigger>
@@ -39,7 +31,7 @@
 			collisionPadding={8}
 			preventScroll={false}
 		>
-			{#each organizations as { name, slug } (slug)}
+			{#each organizations as { name, slug, icon } (slug)}
 				<DropdownMenu.Item>
 					{#snippet child({ props })}
 						<a
@@ -48,7 +40,7 @@
 							href={resolve('/o/[org]', { org: slug })}
 							aria-current={slug === current.slug ? 'true' : undefined}
 						>
-							{@render tile(name, 'size-6 text-sm')}
+							<OrganizationIcon class="size-6 text-sm" {name} src={icon} />
 							<span class="truncate">{name}</span>
 						</a>
 					{/snippet}

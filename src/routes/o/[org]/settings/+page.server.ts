@@ -5,6 +5,7 @@ import { forgetOrganization } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, link, organization } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
+import { chosenPicture, removePicture, savePicture } from '#lib/server/pictures.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -15,7 +16,11 @@ export const load: PageServerLoad = async (event) => {
 		.innerJoin(domain, eq(domain.id, link.domainId))
 		.where(eq(domain.organizationId, org.id))
 		.get()!;
-	return { links, domains: await db.$count(domain, eq(domain.organizationId, org.id)) };
+	return {
+		links,
+		domains: await db.$count(domain, eq(domain.organizationId, org.id)),
+		picture: chosenPicture({ organizationId: org.id })
+	};
 };
 
 export const actions: Actions = {
@@ -25,6 +30,14 @@ export const actions: Actions = {
 		const name = text(await event.request.formData(), 'name').trim();
 		if (!name) return fail(400, { message: 'Enter a name.' });
 		db.update(organization).set({ name }).where(eq(organization.id, org.id)).run();
+	},
+	picture: async (event) => {
+		const org = requireMember(event, 'admin');
+		return savePicture({ organizationId: org.id }, await event.request.formData());
+	},
+	removePicture: (event) => {
+		const org = requireMember(event, 'admin');
+		removePicture({ organizationId: org.id });
 	},
 	/** Everything the organization has goes with it, through the foreign keys. */
 	delete: (event) => {

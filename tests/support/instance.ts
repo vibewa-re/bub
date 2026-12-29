@@ -43,13 +43,13 @@ export class Visitor {
 
 	submit(
 		target: string,
-		fields: Record<string, string> | URLSearchParams = {},
+		fields: Record<string, string> | URLSearchParams | FormData = {},
 		headers: Record<string, string> = {}
 	): Promise<Reply> {
 		return this.#request(target, {
 			method: 'POST',
 			headers: { origin: this.#origin, ...headers },
-			body: new URLSearchParams(fields)
+			body: fields instanceof FormData ? fields : new URLSearchParams(fields)
 		});
 	}
 
@@ -72,7 +72,11 @@ export class Visitor {
 
 	async #request(
 		target: string,
-		init: { method?: string; headers?: Record<string, string>; body?: string | URLSearchParams }
+		init: {
+			method?: string;
+			headers?: Record<string, string>;
+			body?: string | URLSearchParams | FormData;
+		}
 	): Promise<Reply> {
 		const response = await fetch(new URL(target, this.#origin), {
 			...init,
@@ -110,7 +114,7 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	const dnsRecords: Records = { txt: {}, cname: {}, ns: {}, here: [], outdated: {} };
 	const writeDns = () => writeFile(dnsFile, JSON.stringify(dnsRecords));
 	await writeDns();
-	const stubs = ['dns', 'gravatar'].flatMap((name) => [
+	const stubs = ['dns', 'gravatar', 'remote-pictures'].flatMap((name) => [
 		'--import',
 		pathToFileURL(path.resolve(`tests/support/${name}.ts`)).href
 	]);

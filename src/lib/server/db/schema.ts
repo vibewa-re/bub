@@ -132,6 +132,25 @@ export const linkPath = sqliteTable(
 );
 
 /**
+ * The picture a person or an organization chose. It is in the database so that backups have it
+ * too. Better Auth has columns for addresses of pictures, but lets people put anything in there.
+ */
+export const picture = sqliteTable('picture', {
+	id: id(),
+	/** Either this or the organization is set. */
+	userId: text('user_id')
+		.unique()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	organizationId: text('organization_id')
+		.unique()
+		.references(() => organization.id, { onDelete: 'cascade' }),
+	/** Where bub downloaded it from. Null for an uploaded file. */
+	url: text('url'),
+	type: text('type').notNull(),
+	data: blob('data', { mode: 'buffer' }).notNull()
+});
+
+/**
  * Clicks that still have to be counted, and what else the counts have to be told, in this order.
  * The counts are in a DuckDB file, which takes everything from here within seconds.
  */
