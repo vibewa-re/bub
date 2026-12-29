@@ -1,8 +1,10 @@
 <script lang="ts">
 	import ChartLine from '@lucide/svelte/icons/chart-line';
+	import Folder from '@lucide/svelte/icons/folder';
 	import Globe from '@lucide/svelte/icons/globe';
 	import Link from '@lucide/svelte/icons/link';
 	import Settings from '@lucide/svelte/icons/settings';
+	import Tag from '@lucide/svelte/icons/tag';
 	import Users from '@lucide/svelte/icons/users';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -28,6 +30,16 @@
 	{#snippet nav()}
 		<a class="nav-link" href={resolve('/o/[org]', { org })} aria-current={current('links')}>
 			<Link />Links
+		</a>
+		<a
+			class="nav-link"
+			href={resolve('/o/[org]/folders', { org })}
+			aria-current={current('folders')}
+		>
+			<Folder />Folders
+		</a>
+		<a class="nav-link" href={resolve('/o/[org]/tags', { org })} aria-current={current('tags')}>
+			<Tag />Tags
 		</a>
 		<a
 			class="nav-link"

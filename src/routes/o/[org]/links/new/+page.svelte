@@ -21,6 +21,8 @@
 		submit="Create link"
 		message={form?.message}
 		domains={data.domains}
+		folders={data.folders}
+		tags={data.tags}
 		initial={form?.values}
 		onsaved={async ({ hostname, path }: { hostname: string; path: string }) => {
 			await goto(resolve('/o/[org]', params), { refreshAll: true });

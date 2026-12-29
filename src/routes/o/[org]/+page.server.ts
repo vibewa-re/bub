@@ -4,17 +4,21 @@ import {
 	desc,
 	eq,
 	exists,
+	inArray,
+	isNull,
 	or,
 	sql,
 	type SQL,
 	type SQLWrapper
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
+import { NO_FOLDER } from '#lib/labels.ts';
 import { requireMember } from '#lib/server/access.ts';
 import { clicksPerLink } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
-import { domain, link, linkPath, user } from '#lib/server/db/schema.ts';
+import { domain, link, linkPath, linkTag, user } from '#lib/server/db/schema.ts';
 import { listDomains } from '#lib/server/domains.ts';
+import { listFolders, listTags, tagsOf } from '#lib/server/labels.ts';
 import {
 	addressesOf,
 	creatorColumns,
@@ -31,10 +35,14 @@ export const load: PageServerLoad = async (event) => {
 	const search = event.url.searchParams.get('q')?.trim() ?? '';
 	const hostname = event.url.searchParams.get('domain') ?? '';
 	const creator = event.url.searchParams.get('creator') ?? '';
+	const folder = event.url.searchParams.get('folder') ?? '';
+	const tagIds = [...new Set(event.url.searchParams.get('tag')?.split(','))].filter(Boolean);
 	const found = and(
 		eq(domain.organizationId, org.id),
 		hostname ? hasAddress(eq(pathDomain.hostname, hostname)) : undefined,
 		creator ? eq(link.createdBy, creator) : undefined,
+		folder ? inFolder(folder) : undefined,
+		tagIds.length > 0 ? hasTags(tagIds) : undefined,
 		search ? matches(search) : undefined
 	);
 
@@ -52,6 +60,7 @@ export const load: PageServerLoad = async (event) => {
 			destination: link.destination,
 			...linkOptions,
 			...creatorColumns,
+			folderId: link.folderId,
 			archivedAt: link.archivedAt,
 			createdAt: link.createdAt
 		})
@@ -66,12 +75,14 @@ export const load: PageServerLoad = async (event) => {
 
 	const ids = rows.map(({ id }) => id);
 	const addresses = addressesOf(ids);
+	const tags = tagsOf(ids);
 	const clicks = await clicksPerLink(org.id, ids);
 	const links = rows.map(({ creatorId, creatorName, ...row }) => ({
 		...row,
 		creator: creatorOf({ creatorId, creatorName }),
 		state: linkState(row),
 		addresses: addresses.get(row.id) ?? [],
+		tags: tags.get(row.id) ?? [],
 		clicks: clicks.get(row.id) ?? 0
 	}));
 
@@ -86,7 +97,19 @@ export const load: PageServerLoad = async (event) => {
 		.all()
 		.map(({ id, name }) => ({ id, name, avatar: avatarUrl(id) }));
 
-	return { links, search, hostname, creator, creators, paging, domains: listDomains(org.id) };
+	return {
+		links,
+		search,
+		hostname,
+		creator,
+		creators,
+		folder,
+		folders: listFolders(org.id),
+		tagIds,
+		tags: listTags(org.id),
+		paging,
+		domains: listDomains(org.id)
+	};
 };
 
 /** The domain that a path is on, which for an alias can be another one than its link's. */
@@ -100,6 +123,16 @@ const hasAddress = (condition: SQL) =>
 			.from(linkPath)
 			.innerJoin(pathDomain, eq(pathDomain.id, linkPath.domainId))
 			.where(and(eq(linkPath.linkId, link.id), condition))
+	);
+
+const inFolder = (folder: string) =>
+	folder === NO_FOLDER ? isNull(link.folderId) : eq(link.folderId, folder);
+
+/** Whether a link has every one of the tags. */
+const hasTags = (tagIds: string[]) =>
+	eq(
+		db.$count(linkTag, and(eq(linkTag.linkId, link.id), inArray(linkTag.tagId, tagIds))),
+		tagIds.length
 	);
 
 /** Finds text in a link's destination, or in any of its addresses, also those on mirrors. */

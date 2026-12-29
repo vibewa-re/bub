@@ -5,6 +5,7 @@ import { db } from '#lib/server/db/index.ts';
 import { domain } from '#lib/server/db/schema.ts';
 import { canHoldLinks, listDomains } from '#lib/server/domains.ts';
 import { text } from '#lib/server/form.ts';
+import { listFolders, listTags } from '#lib/server/labels.ts';
 import { readLinkForm, saveLink } from '#lib/server/links.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -12,7 +13,7 @@ export const load: PageServerLoad = (event) => {
 	const org = requireMember(event, 'editor');
 	const domains = listDomains(org.id);
 	if (domains.length === 0) redirect(303, `/o/${org.slug}/domains`);
-	return { domains };
+	return { domains, folders: listFolders(org.id), tags: listTags(org.id) };
 };
 
 export const actions: Actions = {
@@ -24,6 +25,8 @@ export const actions: Actions = {
 			destination: link.destination,
 			indexable: link.indexable,
 			paths: link.paths,
+			folderId: link.folderId,
+			tagIds: link.tagIds,
 			domain: text(data, 'domain')
 		};
 

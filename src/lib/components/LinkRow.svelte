@@ -14,8 +14,10 @@
 	import CopyButton from '#lib/components/CopyButton.svelte';
 	import EditLinkDialog from '#lib/components/EditLinkDialog.svelte';
 	import LinkOptionIcons from '#lib/components/LinkOptionIcons.svelte';
+	import LinkTags from '#lib/components/LinkTags.svelte';
 	import SiteIcon from '#lib/components/SiteIcon.svelte';
 	import UserAvatar from '#lib/components/UserAvatar.svelte';
+	import type { Folder, Tag } from '#lib/labels.ts';
 	import {
 		isOver,
 		type Creator,
@@ -31,6 +33,8 @@
 		link,
 		org,
 		domains,
+		folders,
+		tags,
 		canEdit
 	}: {
 		link: {
@@ -43,10 +47,15 @@
 			/** Who made it, unless that isn't known. */
 			creator: Creator | null;
 			state: LinkState;
+			folderId: string | null;
+			tags: Tag[];
 		} & LinkOptions;
 		org: string;
 		/** Where its aliases can be. */
 		domains: { id: string; hostname: string }[];
+		folders: Folder[];
+		/** All there are to choose from. */
+		tags: Tag[];
 		canEdit: boolean;
 	} = $props();
 
@@ -103,6 +112,11 @@
 			<span class="relative flex flex-none items-center gap-2 max-md:hidden">
 				<LinkOptionIcons {link} />
 			</span>
+			{#if link.tags.length > 0}
+				<span class="relative ml-1 flex min-w-0 gap-1 max-lg:hidden">
+					<LinkTags tags={link.tags} {org} />
+				</span>
+			{/if}
 		</div>
 		<!-- Phones have no room for all of it on one line. -->
 		<div class="flex gap-x-1.5 text-sm text-faded max-md:flex-wrap">
@@ -147,6 +161,11 @@
 				<LinkOptionIcons {link} />
 			</span>
 		</div>
+		{#if link.tags.length > 0}
+			<div class="relative mt-1 flex w-fit max-w-full flex-wrap gap-1 lg:hidden">
+				<LinkTags tags={link.tags} {org} />
+			</div>
+		{/if}
 	</div>
 	<div class="relative flex flex-none items-center gap-1.5">
 		{#if aliases > 0}
@@ -186,7 +205,7 @@
 </li>
 
 {#if canEdit}
-	<EditLinkDialog bind:open={editing} {address} {domains} {link} />
+	<EditLinkDialog bind:open={editing} {address} {domains} {folders} {tags} {link} />
 	<ConfirmDialog
 		title="Delete link"
 		action="{address}?/delete"

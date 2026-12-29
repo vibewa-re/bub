@@ -210,6 +210,11 @@ Each link has options for when and for whom it works:
 - **Expiration URL**: where visitors go once the link has expired or is used up. It is set together with the expiration or the use limit.
 - **Search indexing**: search engines may list the link.
 
+Two things keep many links in order. Both have a page of their own, where editors create, change and delete them, and the links page can be filtered by them:
+
+- **Folders**: a link is in one folder at most. Those without one are listed as "Uncategorized", which is also where links go when their folder is deleted.
+- **Tags**: colored labels that show up next to a link in the list. A link can have several, and filtering by more than one finds the links that have all of them.
+
 Archiving a link turns it off until someone unarchives it. It keeps its settings, clicks and paths, so no other link can take those.
 
 Otherwise, while a link doesn't work, its address answers like one without a link, with the page chosen for the domain.

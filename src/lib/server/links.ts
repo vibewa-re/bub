@@ -2,7 +2,8 @@ import { hashPassword } from 'better-auth/crypto';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { nameLoggedDomain } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
-import { domain, link, linkPath, user } from '#lib/server/db/schema.ts';
+import { domain, folder, link, linkPath, linkTag, tag, user } from '#lib/server/db/schema.ts';
+import { NO_FOLDER } from '#lib/labels.ts';
 import type { Creator, LinkAddress, LinkState } from '#lib/link-options.ts';
 import { canHoldLinks } from '#lib/server/domains.ts';
 import { text } from '#lib/server/form.ts';
@@ -50,6 +51,7 @@ function parseMoment(input: string): Date | null {
 
 export function readLinkForm(data: FormData) {
 	const aliasDomains = data.getAll('aliasDomain');
+	const folderId = optional(data, 'folder');
 	return {
 		destination: text(data, 'destination').trim(),
 		indexable: data.has('indexable'),
@@ -59,6 +61,11 @@ export function readLinkForm(data: FormData) {
 		startsAt: optional(data, 'startsAt'),
 		expiresAt: optional(data, 'expiresAt'),
 		expiredUrl: text(data, 'expiredUrl').trim(),
+		/** Null for no folder. Undefined, like for the tags, when the form doesn't say. */
+		folderId: folderId === null ? undefined : folderId === NO_FOLDER ? null : folderId,
+		tagIds: optional(data, 'tags')
+			?.split(',')
+			.filter((id) => id !== ''),
 		/** The main path comes first, then the aliases. Those without a domain are on the link's own. */
 		paths: data.getAll('path').map((path, index) => {
 			const domain = index > 0 ? aliasDomains[index - 1] : undefined;
@@ -73,7 +80,8 @@ export function readLinkForm(data: FormData) {
 /**
  * Creates a link on a domain in the name of `userId`, or replaces the settings and paths of an
  * existing one, which also moves it to that domain.
- * An existing password stays if the field for a new one is empty.
+ * An existing password stays if the field for a new one is empty, and so do the folder and the tags
+ * if the form says nothing about them.
  */
 export async function saveLink(
 	domainId: string,
@@ -124,6 +132,8 @@ export async function saveLink(
 		return { message: 'Enter an expiration URL that starts with http:// or https://.' };
 	}
 
+	const tagIds = form.tagIds && [...new Set(form.tagIds)];
+
 	const settings = {
 		destination,
 		indexable: form.indexable,
@@ -131,6 +141,7 @@ export async function saveLink(
 		startsAt,
 		expiresAt,
 		expiredUrl,
+		...(form.folderId !== undefined && { folderId: form.folderId }),
 		// Left out to keep the current one.
 		...(form.password !== '' && { password: form.password && (await hashPassword(form.password)) })
 	};
@@ -157,6 +168,25 @@ export async function saveLink(
 			.all();
 		if (usable.length < domainIds.length) {
 			return { message: 'Choose a domain that can have links.' };
+		}
+
+		if (form.folderId) {
+			const found = tx
+				.select({ id: folder.id })
+				.from(folder)
+				.where(and(eq(folder.id, form.folderId), eq(folder.organizationId, own.organizationId)))
+				.get();
+			if (!found) return { message: "This folder doesn't exist anymore. Choose another one." };
+		}
+		if (tagIds?.length) {
+			const found = tx
+				.select({ id: tag.id })
+				.from(tag)
+				.where(and(inArray(tag.id, tagIds), eq(tag.organizationId, own.organizationId)))
+				.all();
+			if (found.length < tagIds.length) {
+				return { message: "One of the tags doesn't exist anymore. Reload the page and try again." };
+			}
 		}
 
 		const taken = tx
@@ -209,6 +239,14 @@ export async function saveLink(
 				[...paths.values()].map((address, position) => ({ ...address, linkId: linkId!, position }))
 			)
 			.run();
+		if (tagIds) {
+			tx.delete(linkTag).where(eq(linkTag.linkId, linkId)).run();
+			if (tagIds.length > 0) {
+				tx.insert(linkTag)
+					.values(tagIds.map((tagId) => ({ linkId: linkId!, tagId })))
+					.run();
+			}
+		}
 		return null;
 	});
 }

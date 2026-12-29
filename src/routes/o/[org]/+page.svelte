@@ -1,9 +1,11 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
+	import Folder from '@lucide/svelte/icons/folder';
 	import Globe from '@lucide/svelte/icons/globe';
 	import Plus from '@lucide/svelte/icons/plus';
 	import UserRound from '@lucide/svelte/icons/user-round';
 	import Search from '@lucide/svelte/icons/search';
+	import Tag from '@lucide/svelte/icons/tag';
 	import X from '@lucide/svelte/icons/x';
 	import { untrack, type Snippet } from 'svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
@@ -15,6 +17,7 @@
 	import UserAvatar from '#lib/components/UserAvatar.svelte';
 	import LinkRow from '#lib/components/LinkRow.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
+	import { NO_FOLDER, NO_FOLDER_NAME } from '#lib/labels.ts';
 	import { shortUrl } from '#lib/short-url.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
 	import type { PageProps } from './$types';
@@ -22,13 +25,58 @@
 	let { data }: PageProps = $props();
 	let org = $derived(data.org.slug);
 	let list = $derived(resolve('/o/[org]', { org }));
-	let narrowed = $derived(data.search !== '' || data.hostname !== '' || data.creator !== '');
+	let filtered = $derived(
+		data.hostname !== '' || data.creator !== '' || data.folder !== '' || data.tagIds.length > 0
+	);
+	let narrowed = $derived(data.search !== '' || filtered);
 
 	let creator = $derived(data.creators.find(({ id }) => id === data.creator));
+	let folderName = $derived(
+		data.folder === NO_FOLDER
+			? NO_FOLDER_NAME
+			: (data.folders.find(({ id }) => id === data.folder)?.name ?? 'Unknown folder')
+	);
+	let tags = $derived(
+		data.tagIds.map(
+			(wanted) =>
+				data.tags.find(({ id }) => id === wanted) ?? {
+					id: wanted,
+					name: 'Unknown tag',
+					color: 'gray'
+				}
+		)
+	);
 
 	let filters = $derived(
 		(
 			[
+				{
+					key: 'folder',
+					label: 'Folder',
+					icon: Folder,
+					placeholder: 'Search folders',
+					selected: data.folder,
+					options:
+						data.folders.length > 0
+							? [
+									{ value: NO_FOLDER, label: NO_FOLDER_NAME },
+									...data.folders.map(({ id, name }) => ({ value: id, label: name }))
+								]
+							: []
+				},
+				{
+					key: 'tag',
+					label: 'Tags',
+					icon: Tag,
+					placeholder: 'Search tags',
+					selected: data.tagIds.join(','),
+					options: data.tags.map(({ id, name, color }) => ({
+						value: id,
+						label: name,
+						color: `var(--color-tag-${color})`
+					})),
+					multiple: true
+				},
 				{
 					key: 'domain',
 					label: 'Domain',
@@ -52,8 +100,8 @@
 				}
 			] satisfies Filter[]
 		)
-			// With a single option, there is nothing to tell apart.
-			.filter(({ options, selected }) => options.length > 1 || selected)
+			// With a single option, there is nothing to tell apart, except that not all links have a tag.
+			.filter(({ key, options, selected }) => options.length > (key === 'tag' ? 0 : 1) || selected)
 	);
 
 	let creating = $state(false);
@@ -69,8 +117,15 @@
 	});
 
 	/** Shows the links for a search and the filters, with some of these changed, from the first page. */
-	function show(changes: { q?: string; domain?: string; creator?: string }) {
-		const wanted = { q: search, domain: data.hostname, creator: data.creator, ...changes };
+	function show(changes: Partial<Record<'q' | 'folder' | 'tag' | 'domain' | 'creator', string>>) {
+		const wanted = {
+			q: search,
+			folder: data.folder,
+			tag: data.tagIds.join(','),
+			domain: data.hostname,
+			creator: data.creator,
+			...changes
+		};
 		const query = new URLSearchParams(
 			Object.entries(wanted)
 				.map(([name, value]) => [name, value.trim()])
@@ -120,6 +175,10 @@
 					searchSoon();
 				}}
 			/>
+			{#if data.folder}<input type="hidden" name="folder" value={data.folder} />{/if}
+			{#if data.tagIds.length > 0}
+				<input type="hidden" name="tag" value={data.tagIds.join(',')} />
+			{/if}
 			{#if data.hostname}<input type="hidden" name="domain" value={data.hostname} />{/if}
 			{#if data.creator}<input type="hidden" name="creator" value={data.creator} />{/if}
 			{#if search}
@@ -169,8 +228,25 @@
 	</button>
 {/snippet}
 
-{#if data.hostname || data.creator}
+{#if filtered}
 	<div class="mb-3 flex flex-wrap gap-2">
+		{#if data.folder}
+			{#snippet icon()}<Folder class="size-4 flex-none text-faded" />{/snippet}
+			{@render chip(folderName, icon, () => void show({ folder: '' }))}
+		{/if}
+		{#each tags as tag (tag.id)}
+			{#snippet icon()}
+				<span
+					class="size-2.5 flex-none rounded-full"
+					style:background="var(--color-tag-{tag.color})"
+				></span>
+			{/snippet}
+			{@render chip(
+				tag.name,
+				icon,
+				() => void show({ tag: data.tagIds.filter((id) => id !== tag.id).join(',') })
+			)}
+		{/each}
 		{#if data.hostname}
 			{#snippet icon()}<Globe class="size-4 flex-none text-faded" />{/snippet}
 			{@render chip(data.hostname, icon, () => void show({ domain: '' }))}
@@ -191,7 +267,14 @@
 {#if data.links.length > 0}
 	<ul class="overflow-hidden rounded-xl border border-line bg-field">
 		{#each data.links as link (link.id)}
-			<LinkRow {link} {org} domains={data.domains} canEdit={data.org.canEdit} />
+			<LinkRow
+				{link}
+				{org}
+				domains={data.domains}
+				folders={data.folders}
+				tags={data.tags}
+				canEdit={data.org.canEdit}
+			/>
 		{/each}
 	</ul>
 	<Pagination {...data.paging} noun="link" />
@@ -201,9 +284,13 @@
 	>
 		{#if narrowed}
 			<p class="wrap-anywhere">
-				No links match{data.search ? ` “${data.search}”` : ''}{data.hostname
-					? ` on ${data.hostname}`
-					: ''}{data.creator ? ` by ${creator?.name ?? 'this creator'}` : ''}.
+				No links match{data.search ? ` “${data.search}”` : ''}{data.folder
+					? ` in ${folderName}`
+					: ''}{tags.length > 0
+					? ` tagged ${tags.map(({ name }) => name).join(' and ')}`
+					: ''}{data.hostname ? ` on ${data.hostname}` : ''}{data.creator
+					? ` by ${creator?.name ?? 'this creator'}`
+					: ''}.
 			</p>
 			<a class="button quiet" href={list}>Show all links</a>
 		{:else if data.domains.length > 0}
@@ -227,9 +314,13 @@
 		action={resolve('/o/[org]/links/new', { org })}
 		submit="Create link"
 		domains={data.domains}
+		folders={data.folders}
+		tags={data.tags}
 		initial={{
 			destination: '',
 			paths: [],
+			folderId: data.folders.some(({ id }) => id === data.folder) ? data.folder : null,
+			tagIds: data.tagIds,
 			domain: data.domains.find(({ hostname }) => hostname === data.hostname)?.id
 		}}
 		onsaved={async ({ hostname, path }: { hostname: string; path: string }) => {

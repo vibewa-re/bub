@@ -7,9 +7,11 @@
 		icon: Component;
 		/** What the search field says while choosing from the options. */
 		placeholder: string;
-		/** The value that is filtered by, or '' for all. */
+		/** The value that is filtered by, or '' for all. Several are separated by commas. */
 		selected: string;
-		options: { value: string; label: string; avatar?: string }[];
+		options: { value: string; label: string; avatar?: string; color?: string }[];
+		/** Lets people choose several options, which all have to apply. */
+		multiple?: boolean;
 		/** Shows people with their picture instead of the filter's icon. */
 		people?: boolean;
 	};
@@ -58,6 +60,9 @@
 	let filter = $derived(filters.find(({ key }) => key === step));
 	const matching = <Item extends { label: string }>(items: Item[]) =>
 		items.filter(({ label }) => label.toLowerCase().includes(search.trim().toLowerCase()));
+	/** The options that are on. */
+	const chosen = ({ selected, multiple }: Pick<Filter, 'selected' | 'multiple'>) =>
+		multiple ? selected.split(',').filter(Boolean) : [selected];
 	let shownFilters = $derived(filter ? [] : matching(filters));
 	let matchingOptions = $derived(filter ? matching(filter.options) : []);
 	let shownOptions = $derived(matchingOptions.slice(0, MAX_SHOWN));
@@ -83,8 +88,15 @@
 		}
 		const option = shownOptions[index];
 		if (!option) return;
+		const on = chosen(filter).includes(option.value);
+		if (filter.multiple) {
+			// Stays open to choose more.
+			const others = chosen(filter).filter((value) => value !== option.value);
+			onselect(filter.key, (on ? others : [...others, option.value]).join(','));
+			return;
+		}
 		open = false;
-		onselect(filter.key, option.value === filter.selected ? '' : option.value);
+		onselect(filter.key, on ? '' : option.value);
 	}
 
 	function onkeydown(event: KeyboardEvent) {
@@ -173,25 +185,30 @@
 			bind:this={list}
 		>
 			{#if filter}
-				{#each shownOptions as { value, label, avatar }, index (value)}
+				{#each shownOptions as { value, label, avatar, color }, index (value)}
 					{#snippet content()}
 						{#if filter.people}
 							<UserAvatar class="size-5 text-xs" name={label} src={avatar} />
+						{:else if color}
+							<span class="mx-1 size-3 flex-none rounded-full" style:background={color}></span>
 						{:else}
 							<filter.icon class="text-faded" />
 						{/if}
 						<span class="truncate">{label}</span>
-						{#if value === filter.selected}<Check class="ml-auto text-blue-soft" />{/if}
+						{#if chosen(filter).includes(value)}<Check class="ml-auto text-blue-soft" />{/if}
 					{/snippet}
-					{@render item(index, value === filter.selected, content)}
+					{@render item(index, chosen(filter).includes(value), content)}
 				{/each}
 			{:else}
-				{#each shownFilters as { key, label, icon: Icon, selected, options }, index (key)}
+				{#each shownFilters as { key, label, icon: Icon, selected, multiple, options }, index (key)}
 					{#snippet content()}
 						<Icon class="text-faded" />
 						{label}
 						<span class="ml-auto min-w-0 truncate pl-2 text-sm font-normal text-faded">
-							{options.find(({ value }) => value === selected)?.label ?? ''}
+							{options
+								.filter(({ value }) => chosen({ selected, multiple }).includes(value))
+								.map(({ label }) => label)
+								.join(', ')}
 						</span>
 						<ChevronRight class="text-faded" />
 					{/snippet}
