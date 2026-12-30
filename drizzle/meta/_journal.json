@@ -134,6 +134,13 @@
       "when": 1798631797110,
       "tag": "0018_api_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798645836429,
+      "tag": "0019_password_page",
+      "breakpoints": true
     }
   ]
 }

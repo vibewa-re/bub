@@ -39,6 +39,16 @@ export const avatarUrl = (userId: string): string | undefined =>
 export const organizationIcon = (organizationId: string): string | undefined =>
 	chosenPicture({ organizationId })?.src;
 
+/** The picture as browsers get it. They keep it, since another picture has another id. */
+export const pictureResponse = ({ type, data }: { type: string; data: Buffer }) =>
+	new Response(new Uint8Array(data), {
+		headers: {
+			'content-type': type,
+			'cache-control': 'private, max-age=31536000, immutable',
+			'x-content-type-options': 'nosniff'
+		}
+	});
+
 /** Saves what `PictureForm.svelte` sends. Returns why that didn't work, if it didn't. */
 export async function savePicture(owner: Owner, data: FormData) {
 	const refuse = (pictureMessage: string) => fail(400, { pictureMessage });

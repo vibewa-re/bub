@@ -1,0 +1,1 @@
+ALTER TABLE `organization` ADD `show_on_password_page` integer DEFAULT false NOT NULL;

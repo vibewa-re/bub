@@ -204,11 +204,13 @@ A link can have aliases, which are more addresses that lead to the same destinat
 
 Each link has options for when and for whom it works:
 
-- **Password**: visitors enter it on a small page, and a cookie saves them from doing so again for 30 days. A new password locks everyone out again. bub only stores a hash, so nobody can look the password up later.
+- **Password**: visitors enter it on a small page, and a cookie saves them from doing so again for 30 days. A new password locks everyone out again. bub only stores a hash, so nobody can look the password up later. The page doesn't say whose link it is, unless an admin turns on the organization's name and icon for it in its settings.
 - **Use limit**: the link stops working after that many clicks. Bots, such as the ones that make previews in chats, are still redirected but don't use it up.
 - **Start date** and **expiration**: the link only works in between.
 - **Expiration URL**: where visitors go once the link has expired or is used up. It is set together with the expiration or the use limit.
 - **Search indexing**: search engines may list the link.
+
+Every link has a QR code, in its menu on the links page and next to its name on its own page. You can choose its colors and the shapes of its dots and corners, put the organization's icon in the middle, and download it as a PNG or SVG. bub warns when the colors make a code hard to scan. The browser makes the code and remembers how the last one looked for the next link.
 
 Two things keep many links in order. Both have a page of their own, where editors create, change and delete them, and the links page can be filtered by them:
 
@@ -265,7 +267,7 @@ Everyone can set a profile picture on their account page, and admins can set an 
 - **Upload a picture.** The browser cuts it to a square of at most 256 pixels before sending it.
 - **Enter the address of a picture**, starting with `https://`. bub downloads the picture once, up to 1 MB, so browsers never contact that site. If the picture there changes, save the address again. bub only connects to public addresses, not to others in the server's network.
 
-bub keeps the pictures in the database, so [backups](#backups) include them, and only shows them to people who are logged in.
+bub keeps the pictures in the database, so [backups](#backups) include them, and only shows them to people who are logged in. The one exception is an organization's icon on its [password page](#links), if an admin turns that on.
 
 For people who didn't set a picture, an administrator can turn on those from [Gravatar](https://gravatar.com) under Instance settings. bub then asks gravatar.com for them with a hash of each person's email address, keeps them for an hour and serves them itself. Browsers never contact Gravatar or see the hashes. People without a Gravatar keep their initial.
 

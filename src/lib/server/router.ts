@@ -8,12 +8,12 @@ import { domain, link, linkPath } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
 import {
 	isUnlocked,
-	passwordPage,
 	tryPassword,
 	unlockCookie,
 	unlockCookieName
 } from '#lib/server/link-password.ts';
 import { linkState, trimSlashes } from '#lib/server/links.ts';
+import { answerIcon, passwordPage, shownOrganization } from '#lib/server/password-page.ts';
 import { answerProbe, PROBE_PATH } from '#lib/server/reach.ts';
 
 export const appHostname = new URL(ORIGIN).hostname;
@@ -34,6 +34,9 @@ export async function serveShortDomain(event: RequestEvent, hostname: string): P
 	}
 	const site = findSite(hostname);
 	if (!site) return page(defaultNotFound);
+
+	const icon = answerIcon(site.organizationId, event.url.pathname);
+	if (icon) return icon;
 
 	const path = readPath(event.url.pathname);
 	const target = path === null ? undefined : findLink(site.id, path);
@@ -60,7 +63,8 @@ export async function serveShortDomain(event: RequestEvent, hostname: string): P
 		const link = { id: target.id, password };
 		if (method === 'POST') return unlock(event, site, path, link);
 		if (!isUnlocked(link, event.cookies.get(unlockCookieName(link)))) {
-			return page(passwordPage(event.request.headers.get('referer') ?? ''), 200);
+			const referrer = event.request.headers.get('referer') ?? '';
+			return page(passwordPage(shownOrganization(site.organizationId), referrer), 200);
 		}
 	}
 
@@ -83,12 +87,11 @@ async function unlock(
 	const referrer = text(data, 'referrer').slice(0, 2048);
 
 	const outcome = await tryPassword(link, text(data, 'password'), event.getClientAddress());
-	if (outcome === 'wrong') {
-		return page(passwordPage(referrer, 'That password is wrong. Try again.'), 403);
-	}
+	const askAgain = (problem: string, status: number) =>
+		page(passwordPage(shownOrganization(site.organizationId), referrer, problem), status);
+	if (outcome === 'wrong') return askAgain('That password is wrong. Try again.', 403);
 	if (outcome === 'too many') {
-		const problem = 'Too many attempts. Wait a minute and try again.';
-		return page(passwordPage(referrer, problem), 429);
+		return askAgain('Too many attempts. Wait a minute and try again.', 429);
 	}
 
 	// Checking takes a moment, in which someone else may have used the link for the last time.

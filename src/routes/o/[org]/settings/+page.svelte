@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import Checkbox from '#lib/components/Checkbox.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import OrganizationIcon from '#lib/components/OrganizationIcon.svelte';
 	import PictureForm from '#lib/components/PictureForm.svelte';
@@ -10,6 +11,7 @@
 
 	// The button stands out once there is something to save.
 	let name = $state(untrack(() => data.org.name));
+	let showOnPasswordPage = $state(untrack(() => data.showOnPasswordPage));
 
 	const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 </script>
@@ -43,6 +45,24 @@
 		/>
 	{/snippet}
 </PictureForm>
+
+<form
+	class="form apart max-w-xl"
+	method="post"
+	action="?/passwordPage"
+	{@attach saving('Password page saved')}
+>
+	<h2>Password page</h2>
+	<Checkbox name="showOnPasswordPage" bind:checked={showOnPasswordPage}>
+		Show the organization's name and icon
+		<small class="block text-faded">
+			Everyone who opens a link with a password sees them, before entering it
+		</small>
+	</Checkbox>
+	<button class={['button', showOnPasswordPage === data.showOnPasswordPage && 'quiet']}>
+		Save password page
+	</button>
+</form>
 
 <div class="apart">
 	<ConfirmDialog title="Delete organization" action="?/delete" done="Organization deleted">

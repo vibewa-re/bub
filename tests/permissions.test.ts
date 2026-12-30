@@ -336,6 +336,16 @@ const changes: Action[] = [
 		}
 	},
 	{
+		name: 'change what the password page shows',
+		allowed: admins,
+		prepare: () => {
+			const fields = { showOnPasswordPage: 'on' };
+			return Promise.resolve((person) =>
+				person.submit(`/o/${slug}/settings?/passwordPage`, fields)
+			);
+		}
+	},
+	{
 		name: 'delete the organization',
 		allowed: admins,
 		// Another one with the same members, because the other tests still need theirs.

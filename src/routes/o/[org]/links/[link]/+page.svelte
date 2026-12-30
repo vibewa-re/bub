@@ -5,6 +5,7 @@
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
 	import Folder from '@lucide/svelte/icons/folder';
 	import Pencil from '@lucide/svelte/icons/pencil';
+	import QrCode from '@lucide/svelte/icons/qr-code';
 	import Trash from '@lucide/svelte/icons/trash';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -15,7 +16,9 @@
 	import EditLinkDialog from '#lib/components/EditLinkDialog.svelte';
 	import LinkOptionIcons from '#lib/components/LinkOptionIcons.svelte';
 	import LinkTags from '#lib/components/LinkTags.svelte';
+	import QrCodeDialog from '#lib/components/QrCodeDialog.svelte';
 	import SiteIcon from '#lib/components/SiteIcon.svelte';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 	import UserAvatar from '#lib/components/UserAvatar.svelte';
 	import { isOver } from '#lib/link-options.ts';
 	import { saving } from '#lib/saving.ts';
@@ -25,6 +28,7 @@
 
 	let { data, params }: PageProps = $props();
 
+	let showingCode = $state(false);
 	let editing = $state(false);
 	let deleting = $state(false);
 	let archiving = $state<HTMLFormElement>();
@@ -60,6 +64,20 @@
 			value={shortUrl(page.url.origin, main.hostname, main.path)}
 			label={name}
 		/>
+		<Tooltip text="QR code">
+			{#snippet trigger(props)}
+				<button
+					{...props}
+					class="icon -my-1 -ml-1.5 size-7 text-faded hover:text-ink"
+					type="button"
+					aria-label="QR code for {name}"
+					onclick={() => (showingCode = true)}
+				>
+					<QrCode class="size-4" />
+				</button>
+			{/snippet}
+		</Tooltip>
+		<QrCodeDialog bind:open={showingCode} address={main} icon={data.org.icon} />
 		{#if data.org.canEdit}
 			<!-- Phones have no room for three buttons above the numbers, so they get a menu. -->
 			<span class="ml-auto flex sm:hidden">

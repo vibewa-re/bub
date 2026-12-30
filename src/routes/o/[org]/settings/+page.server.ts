@@ -16,8 +16,14 @@ export const load: PageServerLoad = async (event) => {
 		.innerJoin(domain, eq(domain.id, link.domainId))
 		.where(eq(domain.organizationId, org.id))
 		.get()!;
+	const { showOnPasswordPage } = db
+		.select({ showOnPasswordPage: organization.showOnPasswordPage })
+		.from(organization)
+		.where(eq(organization.id, org.id))
+		.get()!;
 	return {
 		links,
+		showOnPasswordPage,
 		domains: await db.$count(domain, eq(domain.organizationId, org.id)),
 		picture: chosenPicture({ organizationId: org.id })
 	};
@@ -38,6 +44,11 @@ export const actions: Actions = {
 	removePicture: (event) => {
 		const org = requireMember(event, 'admin');
 		removePicture({ organizationId: org.id });
+	},
+	passwordPage: async (event) => {
+		const org = requireMember(event, 'admin');
+		const showOnPasswordPage = (await event.request.formData()).has('showOnPasswordPage');
+		db.update(organization).set({ showOnPasswordPage }).where(eq(organization.id, org.id)).run();
 	},
 	/** Everything the organization has goes with it, through the foreign keys. */
 	delete: (event) => {

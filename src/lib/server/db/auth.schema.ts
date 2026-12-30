@@ -94,7 +94,8 @@ export const organization = sqliteTable('organization', {
 	slug: text('slug').notNull().unique(),
 	logo: text('logo'),
 	createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
-	metadata: text('metadata')
+	metadata: text('metadata'),
+	showOnPasswordPage: integer('show_on_password_page', { mode: 'boolean' }).default(false).notNull()
 });
 
 export const member = sqliteTable(

@@ -271,6 +271,7 @@
 			<LinkRow
 				{link}
 				{org}
+				icon={data.org.icon}
 				domains={data.domains}
 				folders={data.folders}
 				tags={data.tags}
