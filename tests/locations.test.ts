@@ -149,11 +149,15 @@ describe('locations', () => {
 			'Unknown: 1',
 			'United States: 1'
 		]);
-		expect(tableOf(body, 'Region')).toEqual(['England, GB: 2', 'Unknown: 1', 'Washington, US: 1']);
-		expect(tableOf(body, 'City')).toEqual([
-			'London, England, GB: 2',
+		expect(tableOf(body, 'Region')).toEqual([
+			'England / GB: 2',
 			'Unknown: 1',
-			'Milton, Washington, US: 1'
+			'Washington / US: 1'
+		]);
+		expect(tableOf(body, 'City')).toEqual([
+			'London / England, GB: 2',
+			'Unknown: 1',
+			'Milton / Washington, US: 1'
 		]);
 		expect(body).toMatch(/<img[^>]* src="[^"]*\/GB\.[^"]*\.svg"/);
 		expect(body).toContain('href="https://db-ip.com"');
@@ -167,7 +171,7 @@ describe('locations', () => {
 		const body = await page(query);
 		expect(filtersOf(body)).toEqual(['City: Milton, Washington, US']);
 		expect(tableOf(body, 'Country')).toEqual(['United States: 1']);
-		expect(tableOf(await page('?country=GB'), 'City')).toEqual(['London, England, GB: 2']);
+		expect(tableOf(await page('?country=GB'), 'City')).toEqual(['London / England, GB: 2']);
 		// Someone may enter anything there.
 		expect(filtersOf(await page('?country=x'))).toEqual(['Country: x']);
 	});

@@ -3,6 +3,7 @@ import { and, asc, desc, eq } from 'drizzle-orm';
 import {
 	dimensionKeys,
 	labelOf,
+	placeOf,
 	type AnalyticsTable,
 	type Dimension,
 	type FilterKey
@@ -96,7 +97,12 @@ export async function analyticsOf(
 		if (key.startsWith('utm_')) found[key].delete('');
 		// The map shows every country, not only the first ones.
 		const { top, more } = topOf(found[key], key === 'country' ? Infinity : MAX_ROWS);
-		return { rows: top.map((row) => ({ ...row, label: labelOf(key, row.value) })), more };
+		const rows = top.map((row) => ({
+			...row,
+			label: labelOf(key, row.value),
+			place: placeOf(key, row.value)
+		}));
+		return { rows, more };
 	};
 
 	return {
