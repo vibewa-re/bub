@@ -1,7 +1,18 @@
 <script lang="ts">
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import Tooltip from '#lib/components/Tooltip.svelte';
 	import { parseColor } from '#lib/qr-code.ts';
 
-	let { label, value = $bindable() }: { label: string; value: string } = $props();
+	let {
+		label,
+		value = $bindable(),
+		warning = ''
+	}: {
+		label: string;
+		value: string;
+		/** What is wrong with the color, behind an icon so that nothing moves when it shows up. */
+		warning?: string;
+	} = $props();
 
 	// What is being typed, until it is a color.
 	let typed = $state<string | null>(null);
@@ -43,7 +54,22 @@
 				typed = null;
 			}}
 		/>
+		{#if warning}
+			<Tooltip text={warning} tap>
+				{#snippet trigger(props)}
+					<button
+						{...props}
+						class="tap flex-none cursor-help rounded-md text-yellow"
+						type="button"
+						aria-label={warning}
+					>
+						<TriangleAlert class="size-5" />
+					</button>
+				{/snippet}
+			</Tooltip>
+		{/if}
 	</div>
+	<span class="sr-only" role="status">{warning}</span>
 </div>
 
 <style>

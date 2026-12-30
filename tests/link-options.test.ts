@@ -152,7 +152,7 @@ describe('a password', () => {
 		expect((await link.open()).body).not.toMatch(/Fish|<header>/);
 		expect((await bub.open(host, icon)).status).toBe(404);
 
-		const saved = await owner.submit(`${settings}?/passwordPage`, { showOnPasswordPage: 'on' });
+		const saved = await owner.submit(`${settings}?/customization`, { showBranding: 'on' });
 		expect(saved.status).toBe(200);
 		for (const form of [undefined, { password: 'nope' }]) {
 			const { body } = await link.open({ form });
@@ -167,13 +167,13 @@ describe('a password', () => {
 		// Other organizations' domains don't serve it.
 		const other = await bub.createOrganization(owner, 'Other');
 		await owner.submit(`/o/${other}/domains`, { hostname: 'other.localhost' });
-		await owner.submit(`/o/${other}/settings?/passwordPage`, { showOnPasswordPage: 'on' });
+		await owner.submit(`/o/${other}/settings?/customization`, { showBranding: 'on' });
 		expect((await bub.open('other.localhost', icon)).status).toBe(404);
 
 		await owner.submit(`${settings}?/removePicture`);
 		expect((await link.open()).body).toContain('<span aria-hidden="true">F</span>');
 
-		await owner.submit(`${settings}?/passwordPage`);
+		await owner.submit(`${settings}?/customization`);
 		expect((await link.open()).body).not.toContain('<header>');
 		await owner.submit(`${settings}?/rename`, { name: 'Market' });
 	});

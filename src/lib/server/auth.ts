@@ -135,8 +135,8 @@ const createAuth = (withEmail: boolean) =>
 				schema: {
 					organization: {
 						additionalFields: {
-							/** Whether visitors see its name and icon where a link asks for a password. */
-							showOnPasswordPage: {
+							/** Whether pages for visitors, such as the one that asks for a password, show its name and icon. */
+							showBranding: {
 								type: 'boolean',
 								required: true,
 								defaultValue: false,

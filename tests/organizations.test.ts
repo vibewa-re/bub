@@ -127,3 +127,28 @@ test('domains and members are split into pages', async () => {
 		expect(new Set([...first, ...second]).size, target).toBe(30);
 	}
 });
+
+test('an organization can get another slug, but not one that is taken', async () => {
+	const slug = await bub.createOrganization(owner, 'Mover');
+	const taken = await bub.createOrganization(owner, 'Settled');
+	await addVisitedLink(slug, 'mover.localhost');
+	const move = (from: string, to: string) =>
+		owner.submit(`/o/${from}/settings?/slug`, { slug: to });
+
+	const refused = await move(slug, taken);
+	expect(refused.status).toBe(400);
+	expect(refused.body).toContain('Another organization has that slug.');
+	for (const wrong of ['', 'a b', 'a/b', '../admin', '-a', 'a--b', 'ä', 'a'.repeat(101)]) {
+		expect((await move(slug, wrong)).status, wrong).toBe(400);
+	}
+	expect((await owner.get(`/o/${slug}`)).status).toBe(200);
+
+	expect(await move(slug, ' Moved-2 ')).toMatchObject({
+		status: 303,
+		location: '/o/moved-2/settings'
+	});
+	expect((await owner.get('/o/moved-2')).body).toContain('mover.localhost');
+	expect((await owner.get(`/o/${slug}`)).status).toBe(404);
+	expect((await bub.open('mover.localhost', '/menu')).status).toBe(302);
+	expect(await bub.createOrganization(owner, 'Mover')).toBe(slug);
+});

@@ -12,7 +12,7 @@ export function shownOrganization(organizationId: string) {
 		.select({ name: organization.name, icon: picture.id })
 		.from(organization)
 		.leftJoin(picture, eq(picture.organizationId, organization.id))
-		.where(and(eq(organization.id, organizationId), eq(organization.showOnPasswordPage, true)))
+		.where(and(eq(organization.id, organizationId), eq(organization.showBranding, true)))
 		.get();
 	return found ? { name: found.name, icon: found.icon && ICON_PATH + found.icon } : null;
 }
@@ -28,7 +28,7 @@ export function answerIcon(organizationId: string, path: string): Response | nul
 			and(
 				eq(picture.id, path.slice(ICON_PATH.length)),
 				eq(organization.id, organizationId),
-				eq(organization.showOnPasswordPage, true)
+				eq(organization.showBranding, true)
 			)
 		)
 		.get();

@@ -103,7 +103,13 @@
 		<p class="text-center text-sm wrap-anywhere text-faded">{name}</p>
 	</div>
 	<div class="grid grid-cols-2 gap-x-3 gap-y-4">
-		<ColorField label="Color" bind:value={style.color} />
+		<ColorField
+			label="Color"
+			bind:value={style.color}
+			warning={isScannable(style)
+				? ''
+				: 'Some phones may not read this. Choose a darker color or a lighter background.'}
+		/>
 		<ColorField label="Background" bind:value={style.background} />
 		<ShapeField label="Dots" size={3} draw={drawDots} bind:value={style.dots} />
 		<ShapeField
@@ -124,11 +130,6 @@
 				: 'Once the organization has an icon, the code can show it in the middle.'}
 		</p>
 	{/if}
-	<p class="error" role="alert">
-		{isScannable(style)
-			? ''
-			: 'Some phones may not read this. Choose a darker color or a lighter background.'}
-	</p>
 	<div class="actions">
 		<button
 			class="button"

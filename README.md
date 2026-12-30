@@ -8,7 +8,7 @@ A self-hostable link shortener for teams. Early in development.
 
 ![The analytics of a single link, with its clicks per day, paths, sources, cities and display sizes](docs/screenshots/link.png)
 
-Organizations own domains, and domains hold links. Members are viewers, editors (manage links) or admins (also manage domains and members, and can rename the organization, set its icon or delete it).
+Organizations own domains, and domains hold links. Members are viewers, editors (manage links) or admins (also manage domains and members, and can rename the organization, change its slug, set its icon or delete it).
 
 The first account created on an instance becomes its administrator, so sign up before you share the address. Administrators can appoint others and decide in the instance settings whether everyone may create organizations, and who may sign up: anyone, only invited people, or only addresses at certain email domains. An invitation link always lets its recipient sign up. When signups are limited to email domains, people at those domains can only change their address to another one there. People join an existing organization through an invitation link from one of its admins. Everyone can delete their own account, except the only administrator of the instance and the only admin of an organization.
 
@@ -204,7 +204,7 @@ A link can have aliases, which are more addresses that lead to the same destinat
 
 Each link has options for when and for whom it works:
 
-- **Password**: visitors enter it on a small page, and a cookie saves them from doing so again for 30 days. A new password locks everyone out again. bub only stores a hash, so nobody can look the password up later. The page doesn't say whose link it is, unless an admin turns on the organization's name and icon for it in its settings.
+- **Password**: visitors enter it on a small page, and a cookie saves them from doing so again for 30 days. A new password locks everyone out again. bub only stores a hash, so nobody can look the password up later. The page doesn't say whose link it is, unless an admin turns on **Show branding in pages** in the organization's settings.
 - **Use limit**: the link stops working after that many clicks. Bots, such as the ones that make previews in chats, are still redirected but don't use it up.
 - **Start date** and **expiration**: the link only works in between.
 - **Expiration URL**: where visitors go once the link has expired or is used up. It is set together with the expiration or the use limit.

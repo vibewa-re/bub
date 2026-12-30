@@ -163,6 +163,22 @@ const views: Action[] = [
 	}
 ];
 
+/** Adds an organization with the same members, for changes that would break the other tests. */
+async function addTwin(name: string): Promise<string> {
+	const twin = await bub.createOrganization(owner, unique(name));
+	bub.db
+		.prepare(
+			`INSERT INTO member (id, organization_id, user_id, role, created_at)
+			SELECT member.id || ?, twin.id, member.user_id, member.role, member.created_at
+			FROM member
+			JOIN organization ON organization.id = member.organization_id AND organization.slug = ?
+			JOIN organization twin ON twin.slug = ?
+			WHERE member.user_id <> ?`
+		)
+		.run(twin, slug, twin, bub.userId('Owner'));
+	return twin;
+}
+
 const changes: Action[] = [
 	{
 		name: 'create a link',
@@ -336,31 +352,28 @@ const changes: Action[] = [
 		}
 	},
 	{
-		name: 'change what the password page shows',
+		name: 'change the customization',
 		allowed: admins,
 		prepare: () => {
-			const fields = { showOnPasswordPage: 'on' };
+			const fields = { showBranding: 'on' };
 			return Promise.resolve((person) =>
-				person.submit(`/o/${slug}/settings?/passwordPage`, fields)
+				person.submit(`/o/${slug}/settings?/customization`, fields)
 			);
+		}
+	},
+	{
+		name: 'change the slug of the organization',
+		allowed: admins,
+		prepare: async () => {
+			const moving = await addTwin('Moving');
+			return (person) => person.submit(`/o/${moving}/settings?/slug`, { slug: `${moving}-away` });
 		}
 	},
 	{
 		name: 'delete the organization',
 		allowed: admins,
-		// Another one with the same members, because the other tests still need theirs.
 		prepare: async () => {
-			const doomed = await bub.createOrganization(owner, unique('Doomed'));
-			bub.db
-				.prepare(
-					`INSERT INTO member (id, organization_id, user_id, role, created_at)
-					SELECT member.id || ?, doomed.id, member.user_id, member.role, member.created_at
-					FROM member
-					JOIN organization ON organization.id = member.organization_id AND organization.slug = ?
-					JOIN organization doomed ON doomed.slug = ?
-					WHERE member.user_id <> ?`
-				)
-				.run(doomed, slug, doomed, bub.userId('Owner'));
+			const doomed = await addTwin('Doomed');
 			return (person) => person.submit(`/o/${doomed}/settings?/delete`);
 		}
 	}

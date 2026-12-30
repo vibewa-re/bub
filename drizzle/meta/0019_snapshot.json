@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "337b5f56-0771-4289-a505-cf6776bf902d",
+  "id": "9d6eb6de-9afd-40bf-9de1-5711f2a0a09b",
   "prevId": "1ad4d1d5-6d35-408d-a0f8-b3a5123848bb",
   "tables": {
     "api_key": {
@@ -1326,8 +1326,8 @@
           "notNull": false,
           "autoincrement": false
         },
-        "show_on_password_page": {
-          "name": "show_on_password_page",
+        "show_branding": {
+          "name": "show_branding",
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
