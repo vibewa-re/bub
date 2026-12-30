@@ -161,7 +161,7 @@ describe('a password', () => {
 		}
 		expect(await bub.open(host, icon)).toMatchObject({
 			status: 200,
-			headers: { 'content-type': 'image/png' }
+			headers: { 'content-type': 'image/png', 'x-robots-tag': 'noindex' }
 		});
 
 		// Other organizations' domains don't serve it.

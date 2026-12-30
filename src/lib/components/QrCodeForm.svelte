@@ -122,6 +122,9 @@
 	{#if icon && !unreadable}
 		<Checkbox name="logo" bind:checked={style.logo}>
 			Show the organization's icon in the middle
+			{#if withLogo && !drawn.hasLogo}
+				<small class="hint block">This link is too long for a code with an icon</small>
+			{/if}
 		</Checkbox>
 	{:else}
 		<p class="hint">

@@ -39,7 +39,7 @@
 		<input
 			class="w-full min-w-0 py-2 tabular-nums outline-none"
 			aria-label="{label} as a hex code"
-			maxlength="7"
+			maxlength="20"
 			autocapitalize="none"
 			autocomplete="off"
 			spellcheck="false"

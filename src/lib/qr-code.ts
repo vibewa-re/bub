@@ -123,17 +123,31 @@ export function cornerPath(x: number, y: number, shape: Shape): string {
 }
 
 /**
+ * Encodes an address with as much error correction as fits. Only the highest makes up for the
+ * modules under an icon, so a very long address can't have one.
+ */
+function encodeFor(text: string, logo: boolean) {
+	for (const ecc of logo ? (['H', 'M'] as const) : (['M'] as const)) {
+		try {
+			return { ...encode(text, { ecc, border: 0 }), hasLogo: ecc === 'H' };
+		} catch {
+			// Too long for this much.
+		}
+	}
+	return { ...encode(text, { ecc: 'L', border: 0 }), hasLogo: false };
+}
+
+/**
  * Makes an SVG with the QR code of an address. `logo` is the address of the picture for the
  * middle, which stays empty while that is ''. `width` is in pixels, and rounded up so that
  * every module covers whole ones.
  */
 export function qrCodeSvg(text: string, style: QrStyle, logo = '', width = 1024) {
-	// The icon covers modules, which the highest error correction makes up for.
-	const { data, size } = encode(text, { ecc: style.logo ? 'H' : 'M', border: 0 });
+	const { data, size, hasLogo } = encodeFor(text, style.logo);
 
 	// The width of a code is odd, so what is in its middle has to be too.
 	const most = Math.floor(size * LOGO_SHARE);
-	const hole = style.logo ? most - (1 - (most % 2)) : 0;
+	const hole = hasLogo ? most - (1 - (most % 2)) : 0;
 	const start = (size - hole) / 2;
 	const inHole = (at: number) => at >= start && at < start + hole;
 	const inCorner = (x: number, y: number) =>
@@ -159,6 +173,8 @@ export function qrCodeSvg(text: string, style: QrStyle, logo = '', width = 1024)
 			: '';
 	return {
 		pixels,
+		/** Whether there is room for the icon, if the style has one. */
+		hasLogo,
 		svg:
 			`<svg xmlns="http://www.w3.org/2000/svg" width="${pixels}" height="${pixels}" viewBox="${-MARGIN} ${-MARGIN} ${full} ${full}">` +
 			`<rect x="${-MARGIN}" y="${-MARGIN}" width="${full}" height="${full}" fill="${style.background}"/>` +

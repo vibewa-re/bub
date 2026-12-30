@@ -48,11 +48,12 @@
 	method="post"
 	action="?/slug"
 	{@attach enhance(() => async ({ result, update }) => {
+		const old = data.org.slug;
 		// Leads to this page under the new slug.
 		await update({ reset: false, navigate: false });
 		if (result.type !== 'redirect' || needsLogin(result)) return;
 		slug = data.org.slug;
-		toast('Organization slug changed');
+		if (slug !== old) toast('Organization slug changed');
 	})}
 >
 	<div class="grid gap-1">
@@ -74,7 +75,7 @@
 				required
 			/>
 		</div>
-		<small id="{id}-hint" class="text-faded">
+		<small id="{id}-hint" class="hint">
 			Bookmarks with the old slug stop working, and another organization can take it. Short links
 			stay the same.
 		</small>
@@ -102,7 +103,7 @@
 	<h2>Customization</h2>
 	<Checkbox name="showBranding" bind:checked={showBranding}>
 		Show branding in pages
-		<small class="block text-faded">
+		<small class="hint block">
 			Visitors see the organization's name and icon where a link asks for a password
 		</small>
 	</Checkbox>

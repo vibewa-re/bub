@@ -44,6 +44,17 @@ test('modules only stay empty behind the icon', () => {
 	expect(svg.match(/M\d/g)).toHaveLength(kept.length + 9);
 });
 
+test('the longest links still get a code, without the icon if there is no room', () => {
+	const style = { ...defaultStyle, logo: true };
+	const long = new URL(`https://${'a'.repeat(60)}.example.com/`);
+	long.pathname = '\u83dc'.repeat(255);
+	const { svg, hasLogo } = qrCodeSvg(long.href, style, 'data:image/png;base64,AAAA');
+	expect(hasLogo).toBe(false);
+	expect(svg).toContain('<path');
+	expect(svg).not.toContain('<image');
+	expect(qrCodeSvg(url, style).hasLogo).toBe(true);
+});
+
 test('rounded dots only curve where they have no neighbours', () => {
 	const pair = (x: number, y: number) => y === 0 && (x === 0 || x === 1);
 	const arcs = (shape: 'square' | 'rounded' | 'round') =>

@@ -23,7 +23,7 @@
 <div class="grid gap-1">
 	<span id="{id}-label" class="font-medium">{label}</span>
 	<RadioGroup.Root
-		class="flex gap-2.5"
+		class="flex flex-wrap gap-2.5"
 		aria-labelledby="{id}-label"
 		bind:value={() => value as string, (chosen) => (value = chosen as Shape)}
 	>

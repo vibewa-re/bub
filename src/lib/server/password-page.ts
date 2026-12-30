@@ -32,7 +32,10 @@ export function answerIcon(organizationId: string, path: string): Response | nul
 			)
 		)
 		.get();
-	return found ? pictureResponse(found) : null;
+	if (!found) return null;
+	const response = pictureResponse(found);
+	response.headers.set('x-robots-tag', 'noindex');
+	return response;
 }
 
 const escape = (value: string) =>
