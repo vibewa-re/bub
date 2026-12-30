@@ -1,6 +1,9 @@
 <script lang="ts">
 	import AppWindow from '@lucide/svelte/icons/app-window';
+	import Car from '@lucide/svelte/icons/car';
 	import CircleQuestionMark from '@lucide/svelte/icons/circle-question-mark';
+	import Gamepad2 from '@lucide/svelte/icons/gamepad-2';
+	import Glasses from '@lucide/svelte/icons/glasses';
 	import Laptop from '@lucide/svelte/icons/laptop';
 	import MapPin from '@lucide/svelte/icons/map-pin';
 	import Monitor from '@lucide/svelte/icons/monitor';
@@ -8,6 +11,7 @@
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import Tablet from '@lucide/svelte/icons/tablet';
 	import Tv from '@lucide/svelte/icons/tv';
+	import Watch from '@lucide/svelte/icons/watch';
 	import type { AnalyticsRow, IconKey } from '#lib/analytics.ts';
 	import { flagUrl } from '#lib/flags.ts';
 	import SiteIcon from '#lib/components/SiteIcon.svelte';
@@ -15,11 +19,15 @@
 
 	let { of: key, row }: { of: IconKey; row: AnalyticsRow } = $props();
 
-	const sizes: Record<string, typeof Tv> = {
+	const deviceIcons: Record<string, typeof Tv> = {
 		Mobile: Smartphone,
 		Tablet,
 		Desktop: Monitor,
-		TV: Tv
+		TV: Tv,
+		Watch,
+		Console: Gamepad2,
+		VR: Glasses,
+		Car
 	};
 
 	let logo = $derived(
@@ -37,7 +45,7 @@
 		if (key === 'browser') return AppWindow;
 		if (key === 'os') return Laptop;
 		if (key !== 'device') return MapPin;
-		return sizes[row.value] ?? CircleQuestionMark;
+		return deviceIcons[row.value] ?? CircleQuestionMark;
 	});
 </script>
 
