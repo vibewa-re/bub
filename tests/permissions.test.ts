@@ -42,7 +42,7 @@ async function join(name: string, role: string): Promise<Visitor> {
 let counter = 0;
 const unique = (prefix: string) => `${prefix}-${++counter}`;
 
-function newest(table: 'domain' | 'link'): string {
+function newest(table: 'domain' | 'link' | 'folder' | 'tag'): string {
 	return bub.db
 		.prepare<[], { id: string }>(`SELECT id FROM "${table}" ORDER BY rowid DESC LIMIT 1`)
 		.get()!.id;
@@ -64,6 +64,18 @@ async function addLink(): Promise<string> {
 	return newest('link');
 }
 
+async function addFolder(): Promise<string> {
+	const reply = await owner.submit(`/o/${slug}/folders?/add`, { name: unique('Folder') });
+	expect(reply.status).toBe(200);
+	return newest('folder');
+}
+
+async function addTag(): Promise<string> {
+	const reply = await owner.submit(`/o/${slug}/tags?/add`, { name: unique('Tag'), color: 'red' });
+	expect(reply.status).toBe(200);
+	return newest('tag');
+}
+
 async function addMember(): Promise<string> {
 	const name = unique('member');
 	await join(name, 'viewer');
@@ -74,9 +86,17 @@ async function addMember(): Promise<string> {
 
 /** Everything an organization owns, to tell whether a refused request changed something anyway. */
 const contents = () =>
-	['organization', 'member', 'invitation', 'domain', 'link', 'link_path'].map((table) =>
-		bub.db.prepare(`SELECT * FROM "${table}" ORDER BY rowid`).all()
-	);
+	[
+		'organization',
+		'member',
+		'invitation',
+		'domain',
+		'link',
+		'link_path',
+		'folder',
+		'tag',
+		'link_tag'
+	].map((table) => bub.db.prepare(`SELECT * FROM "${table}" ORDER BY rowid`).all());
 
 type Action = {
 	name: string;
@@ -107,6 +127,16 @@ const views: Action[] = [
 			const link = await addLink();
 			return (person) => person.get(`/o/${slug}/links/${link}`);
 		}
+	},
+	{
+		name: 'see the folders',
+		allowed: members,
+		prepare: () => Promise.resolve((person) => person.get(`/o/${slug}/folders`))
+	},
+	{
+		name: 'see the tags',
+		allowed: members,
+		prepare: () => Promise.resolve((person) => person.get(`/o/${slug}/tags`))
 	},
 	{
 		name: 'see the domains',
@@ -173,6 +203,58 @@ const changes: Action[] = [
 		prepare: async () => {
 			const link = await addLink();
 			return (person) => person.submit(`/o/${slug}/links/${link}?/delete`);
+		}
+	},
+	{
+		name: 'add a folder',
+		allowed: editors,
+		prepare: () => {
+			const name = unique('Added');
+			return Promise.resolve((person) => person.submit(`/o/${slug}/folders?/add`, { name }));
+		}
+	},
+	{
+		name: 'rename a folder',
+		allowed: editors,
+		prepare: async () => {
+			const id = await addFolder();
+			const name = unique('Renamed');
+			return (person) => person.submit(`/o/${slug}/folders?/save`, { id, name });
+		}
+	},
+	{
+		name: 'delete a folder',
+		allowed: editors,
+		prepare: async () => {
+			const id = await addFolder();
+			return (person) => person.submit(`/o/${slug}/folders?/delete`, { id });
+		}
+	},
+	{
+		name: 'add a tag',
+		allowed: editors,
+		prepare: () => {
+			const name = unique('Added');
+			return Promise.resolve((person) =>
+				person.submit(`/o/${slug}/tags?/add`, { name, color: 'blue' })
+			);
+		}
+	},
+	{
+		name: 'change a tag',
+		allowed: editors,
+		prepare: async () => {
+			const id = await addTag();
+			const name = unique('Renamed');
+			return (person) => person.submit(`/o/${slug}/tags?/save`, { id, name, color: 'blue' });
+		}
+	},
+	{
+		name: 'delete a tag',
+		allowed: editors,
+		prepare: async () => {
+			const id = await addTag();
+			return (person) => person.submit(`/o/${slug}/tags?/delete`, { id });
 		}
 	},
 	{
@@ -340,6 +422,10 @@ test('an admin of one organization has no reach into another', async () => {
 	await addDomain(outsider, 'elsewhere');
 	const link = await addLink();
 	const domain = await addDomain();
+	const folder = await addFolder();
+	const tag = await addTag();
+	await addDomain(outsider, 'elsewhere');
+	const own = newest('domain');
 	const member = await addMember();
 	const invitation = await bub.invite(owner, slug, emailOf(unique('invited')));
 	const before = contents();
@@ -359,12 +445,25 @@ test('an admin of one organization has no reach into another', async () => {
 			destination: 'https://evil.example/',
 			path: '/evil'
 		}),
+		...Object.entries({ folder, tags: tag }).map(([name, value]) =>
+			outsider.submit('/o/elsewhere/links/new', {
+				domain: own,
+				destination: 'https://example.com/',
+				path: '/borrowed',
+				[name]: value
+			})
+		),
+		outsider.submit('/o/elsewhere/folders?/save', { id: folder, name: 'Taken over' }),
+		outsider.submit('/o/elsewhere/tags?/save', { id: tag, name: 'Taken over', color: 'red' }),
 		outsider.submit('/o/elsewhere/members?/cancel', { invitation }),
 		outsider.submit('/o/elsewhere/members?/role', { member, role: 'admin' }),
 		outsider.submit('/o/elsewhere/members?/remove', { member })
 	]);
 
 	for (const reply of replies) expect(reply.status).toBeGreaterThanOrEqual(400);
+	// These answer the same whether there was something to delete or not.
+	await outsider.submit('/o/elsewhere/folders?/delete', { id: folder });
+	await outsider.submit('/o/elsewhere/tags?/delete', { id: tag });
 	expect(contents()).toEqual(before);
 });
 

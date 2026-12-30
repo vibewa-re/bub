@@ -8,6 +8,8 @@
 	import { applyAction, enhance } from '$app/forms';
 	import LinkOptionsField from '#lib/components/LinkOptionsField.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import TagSelect from '#lib/components/TagSelect.svelte';
+	import { NO_FOLDER, NO_FOLDER_NAME, type Folder, type Tag } from '#lib/labels.ts';
 	import type { LinkOptions } from '#lib/link-options.ts';
 	import { needsLogin } from '#lib/saving.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
@@ -15,12 +17,20 @@
 
 	/** Without a domain, an alias is on the same one as the main path. */
 	type Path = { domain?: string; path: string };
-	type Values = { destination: string; paths: Path[]; domain?: string } & Partial<LinkOptions>;
+	type Values = {
+		destination: string;
+		paths: Path[];
+		domain?: string;
+		folderId?: string | null;
+		tagIds?: string[];
+	} & Partial<LinkOptions>;
 
 	let {
 		action,
 		submit,
 		domains,
+		folders,
+		tags,
 		hostname,
 		initial = { destination: '', paths: [] },
 		message,
@@ -30,6 +40,8 @@
 		submit: string;
 		/** The domains to choose from. */
 		domains: { id: string; hostname: string }[];
+		folders: Folder[];
+		tags: Tag[];
 		/** The domain of an existing link. Its address is locked until someone accepts the risk. */
 		hostname?: string;
 		initial?: Values;
@@ -48,6 +60,8 @@
 		)
 	);
 	let domain = $state(untrack(() => initial.domain || domains[0]?.id || ''));
+	let folder = $state(untrack(() => initial.folderId || NO_FOLDER));
+	let tagIds = $state(untrack(() => initial.tagIds ?? []));
 	/** Whether the main address is protected from being changed by accident. */
 	let locked = $state(untrack(() => hostname !== undefined));
 	let unlocking = $state(false);
@@ -209,6 +223,28 @@
 			</div>
 		{/each}
 	</div>
+
+	<!-- Without any, there is nothing to choose. Both have a page of their own to create them. -->
+	{#if folders.length > 0}
+		<div class="field">
+			Folder
+			<Select
+				name="folder"
+				label="Folder"
+				bind:value={folder}
+				options={[
+					{ value: NO_FOLDER, label: NO_FOLDER_NAME },
+					...folders.map(({ id, name }) => ({ value: id, label: name }))
+				]}
+			/>
+		</div>
+	{/if}
+	{#if tags.length > 0}
+		<div class="field">
+			Tags
+			<TagSelect {tags} bind:value={tagIds} />
+		</div>
+	{/if}
 
 	<LinkOptionsField {initial} />
 	<p class="error" role="alert">{problem ?? ''}</p>
