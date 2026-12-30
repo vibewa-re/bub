@@ -54,3 +54,7 @@ export const MAX_KEY_NAME_LENGTH = 50;
 
 /** Where every address of the API starts. A change that breaks programs gets a new one. */
 export const API_BASE = '/api/v1';
+
+/** Whether this is all of a key, and the one that starts with `prefix`. */
+export const isWholeKey = (value: string, prefix: string) =>
+	/^bub_[\w-]{32}$/.test(value) && value.startsWith(prefix);

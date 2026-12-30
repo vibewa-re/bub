@@ -238,6 +238,10 @@ curl https://bub.example.com/api/v1/links \
 
 Everything the API takes and answers is described at `/api/v1/openapi.json`, as [OpenAPI](https://www.openapis.org) 3.1, which tools turn into documentation or into a client for your language. It needs no key. Addresses under `/api/v1` keep working as described there: later versions of bub only add operations, optional parameters and fields. Requests with a field that bub doesn't know are refused, so a typo never goes unnoticed.
 
+### ShareX
+
+[ShareX](https://getsharex.com) can shorten links with bub. Create a key that can read and write links, choose **Use it with ShareX** below it, pick a domain and, if you like, a folder and tags, and download the config. Open the file and ShareX offers to make bub its URL shortener. The file contains the key, so don't share it. To make another one later, choose **Export ShareX config** in the menu of the key and paste the key, because bub doesn't keep it. Both need a verified domain that is no mirror.
+
 ## Email
 
 Email is optional and set up by an administrator under Instance settings, through an SMTP server, [Resend](https://resend.com) or Amazon SES. New settings take effect once the administrator enters a code that was sent through them. The credentials are stored encrypted with `BETTER_AUTH_SECRET`, so changing that secret means setting email up again. Sending through Amazon SES hasn't been tried with a real AWS account yet, so please [report](https://github.com/vibewa-re/bub/issues) any problems with it.
