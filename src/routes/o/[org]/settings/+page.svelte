@@ -15,10 +15,10 @@
 </script>
 
 <svelte:head>
-	<title>Settings · bub</title>
+	<title>General · bub</title>
 </svelte:head>
 
-<div class="title"><h1>Settings</h1></div>
+<div class="title"><h1>General</h1></div>
 
 <form
 	class="form max-w-xl"

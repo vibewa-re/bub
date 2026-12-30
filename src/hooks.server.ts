@@ -3,6 +3,7 @@ import { building, dev } from '$app/env';
 import { ORIGIN } from '$app/env/private';
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
+import { API_BASE } from '#lib/api/keys.ts';
 import { CLIENT_IP_HEADER, currentAuth } from '#lib/server/auth.ts';
 import { scheduleClickDeletion } from '#lib/server/click-retention.ts';
 import { startClickStore } from '#lib/server/click-store.ts';
@@ -41,6 +42,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const hostname = requestHostname(event.request);
 	if (hostname !== appHostname) return serveShortDomain(event, hostname);
+
+	// The API goes by the key in each request and never by cookies, so there is nothing to forge
+	// and no session to look up.
+	if (event.url.pathname.startsWith(`${API_BASE}/`)) return resolve(event);
 
 	if (!dev && isForgeable(event.request)) {
 		return new Response('Cross-site form submissions are forbidden', { status: 403 });

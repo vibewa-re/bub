@@ -78,6 +78,17 @@
 	--color-red-700: oklch(50.5% 0.213 27.518);
 	--color-green: #4fd08a;
 
+	/* What people can choose for tags, all light enough to read as text on black. */
+	--color-tag-red: #ff8096;
+	--color-tag-orange: #ffa264;
+	--color-tag-yellow: #ffe14d;
+	--color-tag-green: #4fd08a;
+	--color-tag-teal: #45d0d6;
+	--color-tag-blue: #86aaff;
+	--color-tag-purple: #bd97ff;
+	--color-tag-pink: #ff8fdb;
+	--color-tag-gray: #b4b4c2;
+
 	/* What colours are for. `.app` below changes a few of these for the signed-in screens. */
 	--color-surface: var(--color-black);
 	--color-ink: #ffffff;
@@ -294,6 +305,11 @@
 		@apply hover:bg-white/10 current:bg-blue;
 	}
 
+	/* Names the links below it in the sidebar. */
+	.nav-heading {
+		@apply mt-4 px-2.5 pb-1 text-xs font-semibold tracking-wider text-faded uppercase;
+	}
+
 	.menu-link {
 		@apply outline-none current:text-blue-soft data-highlighted:bg-muted;
 	}
@@ -430,6 +446,17 @@
 	/* Only tells something, where others next to it can be clicked. */
 	.badge.plain {
 		@apply bg-transparent ring-1 ring-line ring-inset;
+	}
+
+	/* A label that people made up, in the colour they chose, which is in `--tag`. */
+	.tag {
+		@apply inline-flex max-w-full min-w-0 items-center rounded-md px-1.5 py-0.5 text-xs font-semibold no-underline;
+		color: var(--tag);
+		background: color-mix(in oklab, var(--tag) 16%, transparent);
+	}
+
+	a.tag:hover {
+		background: color-mix(in oklab, var(--tag) 30%, transparent);
 	}
 
 	.form {

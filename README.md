@@ -210,9 +210,33 @@ Each link has options for when and for whom it works:
 - **Expiration URL**: where visitors go once the link has expired or is used up. It is set together with the expiration or the use limit.
 - **Search indexing**: search engines may list the link.
 
+Two things keep many links in order. Both have a page of their own, where editors create, change and delete them, and the links page can be filtered by them:
+
+- **Folders**: a link is in one folder at most. Those without one are listed as "Uncategorized", which is also where links go when their folder is deleted.
+- **Tags**: colored labels that show up next to a link in the list. A link can have several, and filtering by more than one finds the links that have all of them.
+
 Archiving a link turns it off until someone unarchives it. It keeps its settings, clicks and paths, so no other link can take those.
 
 Otherwise, while a link doesn't work, its address answers like one without a link, with the page chosen for the domain.
+
+## API
+
+Programs can create, change and delete links, folders and tags, add, verify and delete domains, and read the analytics. The API is at `/api/v1` of your bub, such as `https://bub.example.com/api/v1`.
+
+An admin creates keys on the API keys page of an organization. A key belongs to the organization and not to whoever created it, so it goes on working when that person leaves. The page shows who created each key and when. bub shows the key itself once and stores only a hash.
+
+A key can do everything, or only what you choose for it: reading or also changing links, folders, tags and domains, and reading the analytics. In the API these are scopes such as `links:read` and `links:write`, where writing includes reading. A request beyond them is refused with `403`. Send it with every request:
+
+```sh
+curl https://bub.example.com/api/v1/links \
+  -H "Authorization: Bearer bub_…" \
+  -H "Content-Type: application/json" \
+  -d '{"domainId": "…", "destination": "https://example.com/menu"}'
+```
+
+`GET /api/v1/domains` lists the ids of the domains. Without a `path`, the link gets a random one. Links created with a key have no creator.
+
+Everything the API takes and answers is described at `/api/v1/openapi.json`, as [OpenAPI](https://www.openapis.org) 3.1, which tools turn into documentation or into a client for your language. It needs no key. Addresses under `/api/v1` keep working as described there: later versions of bub only add operations, optional parameters and fields. Requests with a field that bub doesn't know are refused, so a typo never goes unnoticed.
 
 ## Email
 
@@ -283,6 +307,8 @@ The SQLite database is created and migrated when the server starts.
 
 Short links are served by the same process: any request whose host isn't the one in `ORIGIN` is looked up as a link. To try it locally, add the domain `go.localhost` and open `http://go.localhost:5173/your-path`.
 
+The API is defined in `src/lib/api/operations.ts`. The server answers requests by that list and the OpenAPI description is worked out from it, so an operation added there is documented and checked without anything else to update. `npm run openapi > openapi.json` writes the description to a file without starting bub.
+
 After changing the Better Auth config or the database schema:
 
 ```sh
@@ -302,4 +328,4 @@ GitHub runs the same three on every push. It also runs `bash tests/docker.sh`, w
 
 To run your own changes with Docker, use `docker compose up -d --build`.
 
-To release a version, run `npm version 1.2.0` on an up-to-date `main` and `git push --follow-tags`. Once all checks pass, GitHub publishes the image and the release.
+To release a version, run `npm version 1.2.0 --no-git-tag-version` and commit that, in a pull request or on `main`. Once it is on `main` and all checks pass, GitHub publishes the image, the tag and the release, with everything on `main` up to then. Pushes that leave the version as it is don't release anything.

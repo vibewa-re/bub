@@ -4,9 +4,10 @@ import { requireMember, type Role } from '#lib/server/access.ts';
 import { analyticsOf } from '#lib/server/analytics.ts';
 import { forgetLinks } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
-import { domain, link, user } from '#lib/server/db/schema.ts';
+import { domain, folder, link, user } from '#lib/server/db/schema.ts';
 import { listDomains } from '#lib/server/domains.ts';
 import { text } from '#lib/server/form.ts';
+import { listFolders, listTags, tagsOf } from '#lib/server/labels.ts';
 import {
 	addressesOf,
 	creatorColumns,
@@ -29,11 +30,14 @@ function requireLink(event: Pick<RequestEvent, 'locals' | 'params'>, atLeast?: R
 			archivedAt: link.archivedAt,
 			createdAt: link.createdAt,
 			...creatorColumns,
-			hostname: domain.hostname
+			hostname: domain.hostname,
+			folderId: link.folderId,
+			folderName: folder.name
 		})
 		.from(link)
 		.innerJoin(domain, eq(domain.id, link.domainId))
 		.leftJoin(user, eq(user.id, link.createdBy))
+		.leftJoin(folder, eq(folder.id, link.folderId))
 		.where(and(eq(link.id, event.params.link), eq(domain.organizationId, org.id)))
 		.get();
 	if (!found) error(404, 'Not found');
@@ -47,6 +51,8 @@ export const load: PageServerLoad = async (event) => {
 
 	return {
 		domains: org.canEdit ? listDomains(org.id) : [],
+		folders: org.canEdit ? listFolders(org.id) : [],
+		tags: org.canEdit ? listTags(org.id) : [],
 		link: {
 			destination: found.destination,
 			indexable: found.indexable,
@@ -59,7 +65,10 @@ export const load: PageServerLoad = async (event) => {
 			state: linkState(found),
 			createdAt: found.createdAt,
 			creator: creatorOf(found),
-			addresses
+			addresses,
+			folderId: found.folderId,
+			folderName: found.folderName,
+			tags: tagsOf([found.id]).get(found.id) ?? []
 		},
 		analytics: await analyticsOf(org.id, event.url.searchParams, found.id)
 	};
@@ -78,8 +87,10 @@ export const actions: Actions = {
 		if (domainId !== found.domainId && !listDomains(org.id).some(({ id }) => id === domainId)) {
 			return fail(400, { message: 'Choose a domain that can have links.' });
 		}
-		const failure = await saveLink(domainId, { linkId: found.id }, readLinkForm(data));
-		if (failure) return fail(failure.status ?? 400, { message: failure.message });
+		const saved = await saveLink(domainId, { linkId: found.id }, readLinkForm(data));
+		if ('message' in saved) {
+			return fail(saved.status === 404 ? 404 : 400, { message: saved.message });
+		}
 	},
 	archive: (event) => setArchived(event, new Date()),
 	unarchive: (event) => setArchived(event, null),

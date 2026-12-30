@@ -3,6 +3,7 @@
 	import ArchiveRestore from '@lucide/svelte/icons/archive-restore';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
+	import Folder from '@lucide/svelte/icons/folder';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Trash from '@lucide/svelte/icons/trash';
 	import { resolve } from '$app/paths';
@@ -13,6 +14,7 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EditLinkDialog from '#lib/components/EditLinkDialog.svelte';
 	import LinkOptionIcons from '#lib/components/LinkOptionIcons.svelte';
+	import LinkTags from '#lib/components/LinkTags.svelte';
 	import SiteIcon from '#lib/components/SiteIcon.svelte';
 	import UserAvatar from '#lib/components/UserAvatar.svelte';
 	import { isOver } from '#lib/link-options.ts';
@@ -104,8 +106,21 @@
 				Created
 			{/if}
 			on {date.format(data.link.createdAt)}
+			{#if data.link.folderId}
+				·
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with a filter added -->
+				<a
+					class="inline-flex min-w-0 items-center gap-1 no-underline hover:text-ink hover:underline"
+					href="{resolve('/o/[org]', { org: params.org })}?folder={data.link.folderId}"
+					title="Folder"
+				>
+					<Folder class="size-4 flex-none" /><span class="truncate">{data.link.folderName}</span>
+				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
+			{/if}
 		</p>
 		<div class="flex flex-wrap items-center gap-1.5 empty:hidden">
+			<LinkTags tags={data.link.tags} org={params.org} />
 			<LinkOptionIcons link={data.link} labels />
 		</div>
 	</div>
@@ -135,6 +150,8 @@
 			bind:open={editing}
 			address={resolve('/o/[org]/links/[link]', params)}
 			domains={data.domains}
+			folders={data.folders}
+			tags={data.tags}
 			link={data.link}
 		/>
 	{/if}

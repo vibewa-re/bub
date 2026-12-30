@@ -9,6 +9,8 @@ import {
 	uniqueIndex,
 	type AnySQLiteColumn
 } from 'drizzle-orm/sqlite-core';
+import type { Scope } from '../../api/keys';
+import { tagColors } from '../../labels';
 import { locationSources } from '../../location-sources';
 import { siteIconSources } from '../../site-icons';
 import { organization, user } from './auth.schema';
@@ -85,6 +87,39 @@ export const domain = sqliteTable(
 	]
 );
 
+/** Where links are sorted into. A link without one shows up as uncategorized. */
+export const folder = sqliteTable(
+	'folder',
+	{
+		id: id(),
+		organizationId: text('organization_id')
+			.notNull()
+			.references(() => organization.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		/** The name as `nameKey` makes it, to compare and sort by. */
+		nameKey: text('name_key').notNull(),
+		createdAt: createdAt()
+	},
+	(table) => [uniqueIndex('folder_organization_name_idx').on(table.organizationId, table.nameKey)]
+);
+
+/** A coloured label. Unlike folders, a link can have several. */
+export const tag = sqliteTable(
+	'tag',
+	{
+		id: id(),
+		organizationId: text('organization_id')
+			.notNull()
+			.references(() => organization.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		/** The name as `nameKey` makes it, to compare and sort by. */
+		nameKey: text('name_key').notNull(),
+		color: text('color', { enum: tagColors }).notNull(),
+		createdAt: createdAt()
+	},
+	(table) => [uniqueIndex('tag_organization_name_idx').on(table.organizationId, table.nameKey)]
+);
+
 export const link = sqliteTable(
 	'link',
 	{
@@ -106,11 +141,58 @@ export const link = sqliteTable(
 		expiredUrl: text('expired_url'),
 		/** Since when the link is turned off by hand. Its paths stay taken. Null while it isn't. */
 		archivedAt: integer('archived_at', { mode: 'timestamp_ms' }),
+		/** Null means uncategorized. */
+		folderId: text('folder_id').references(() => folder.id, { onDelete: 'set null' }),
 		/** Null for links from before this was recorded, and once the account is deleted. */
 		createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
 		createdAt: createdAt()
 	},
-	(table) => [index('link_domain_idx').on(table.domainId)]
+	(table) => [
+		index('link_domain_idx').on(table.domainId),
+		index('link_folder_idx').on(table.folderId)
+	]
+);
+
+export const linkTag = sqliteTable(
+	'link_tag',
+	{
+		linkId: text('link_id')
+			.notNull()
+			.references(() => link.id, { onDelete: 'cascade' }),
+		tagId: text('tag_id')
+			.notNull()
+			.references(() => tag.id, { onDelete: 'cascade' })
+	},
+	(table) => [
+		primaryKey({ columns: [table.linkId, table.tagId] }),
+		index('link_tag_tag_idx').on(table.tagId)
+	]
+);
+
+/**
+ * A key that programs use the API with, in the name of the organization and not of a person, so
+ * it goes on working when whoever created it leaves.
+ */
+export const apiKey = sqliteTable(
+	'api_key',
+	{
+		id: id(),
+		organizationId: text('organization_id')
+			.notNull()
+			.references(() => organization.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		/** How the key starts, to tell keys apart. The rest is only known to whoever has it. */
+		prefix: text('prefix').notNull(),
+		/** SHA-256 of the key. Keys are long and random, so they don't need a slow hash. */
+		hash: text('hash').notNull().unique(),
+		/** What the key is limited to. Null means everything, also what the API learns later. */
+		scopes: text('scopes', { mode: 'json' }).$type<Scope[]>(),
+		createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+		/** Only roughly, because it isn't written on every request. */
+		lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+		createdAt: createdAt()
+	},
+	(table) => [index('api_key_organization_idx').on(table.organizationId)]
 );
 
 /**
