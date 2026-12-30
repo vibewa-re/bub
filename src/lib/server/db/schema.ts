@@ -95,11 +95,11 @@ export const folder = sqliteTable(
 			.notNull()
 			.references(() => organization.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
+		/** The name as `nameKey` makes it, to compare and sort by. */
+		nameKey: text('name_key').notNull(),
 		createdAt: createdAt()
 	},
-	(table) => [
-		uniqueIndex('folder_organization_name_idx').on(table.organizationId, sql`lower(${table.name})`)
-	]
+	(table) => [uniqueIndex('folder_organization_name_idx').on(table.organizationId, table.nameKey)]
 );
 
 /** A coloured label. Unlike folders, a link can have several. */
@@ -111,12 +111,12 @@ export const tag = sqliteTable(
 			.notNull()
 			.references(() => organization.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
+		/** The name as `nameKey` makes it, to compare and sort by. */
+		nameKey: text('name_key').notNull(),
 		color: text('color', { enum: tagColors }).notNull(),
 		createdAt: createdAt()
 	},
-	(table) => [
-		uniqueIndex('tag_organization_name_idx').on(table.organizationId, sql`lower(${table.name})`)
-	]
+	(table) => [uniqueIndex('tag_organization_name_idx').on(table.organizationId, table.nameKey)]
 );
 
 export const link = sqliteTable(

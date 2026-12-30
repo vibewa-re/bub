@@ -170,7 +170,7 @@ export async function saveLink(
 			return { message: 'Choose a domain that can have links.' };
 		}
 
-		if (form.folderId) {
+		if (form.folderId != null) {
 			const found = tx
 				.select({ id: folder.id })
 				.from(folder)

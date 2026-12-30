@@ -182,6 +182,7 @@
 			class="grid max-h-80 overflow-y-auto"
 			role="listbox"
 			aria-label={filter?.label ?? 'Filters'}
+			aria-multiselectable={filter?.multiple}
 			bind:this={list}
 		>
 			{#if filter}

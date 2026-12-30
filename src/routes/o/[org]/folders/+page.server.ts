@@ -1,10 +1,10 @@
 import { fail } from '@sveltejs/kit';
-import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, folder, link } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
-import { checkName } from '#lib/server/labels.ts';
+import { checkName, nameKey } from '#lib/server/labels.ts';
 import { paginate } from '#lib/server/paging.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -19,7 +19,7 @@ export const load: PageServerLoad = async (event) => {
 			.leftJoin(link, eq(link.folderId, folder.id))
 			.where(eq(folder.organizationId, org.id))
 			.groupBy(folder.id)
-			.orderBy(asc(sql`lower(${folder.name})`))
+			.orderBy(asc(folder.nameKey))
 			.limit(paging.limit)
 			.offset(paging.offset)
 			.all(),
@@ -39,7 +39,9 @@ export const actions: Actions = {
 		const name = text(await event.request.formData(), 'name').trim();
 		const message = checkName(folder, org.id, name);
 		if (message) return fail(400, { message });
-		db.insert(folder).values({ organizationId: org.id, name }).run();
+		db.insert(folder)
+			.values({ organizationId: org.id, name, nameKey: nameKey(name) })
+			.run();
 	},
 	save: async (event) => {
 		const org = requireMember(event, 'editor');
@@ -50,7 +52,7 @@ export const actions: Actions = {
 		if (message) return fail(400, { message });
 		const { changes } = db
 			.update(folder)
-			.set({ name })
+			.set({ name, nameKey: nameKey(name) })
 			.where(and(eq(folder.id, id), eq(folder.organizationId, org.id)))
 			.run();
 		if (changes === 0) return fail(404, { message: 'This folder was not found.' });

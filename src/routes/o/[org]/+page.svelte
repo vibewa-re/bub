@@ -25,19 +25,34 @@
 	let { data }: PageProps = $props();
 	let org = $derived(data.org.slug);
 	let list = $derived(resolve('/o/[org]', { org }));
-	let filtered = $derived(
-		data.hostname !== '' || data.creator !== '' || data.folder !== '' || data.tagIds.length > 0
-	);
-	let narrowed = $derived(data.search !== '' || filtered);
 
-	let creator = $derived(data.creators.find(({ id }) => id === data.creator));
-	let folderName = $derived(
-		data.folder === NO_FOLDER
-			? NO_FOLDER_NAME
-			: (data.folders.find(({ id }) => id === data.folder)?.name ?? 'Unknown folder')
+	type Filters = Record<'folder' | 'tag' | 'domain' | 'creator', string>;
+	/** The filters that were just chosen, while their links still load. */
+	let upcoming = $state.raw<Filters | null>(null);
+	/** What to filter by. Changes right away, so that quick choices add up. */
+	let filterBy = $derived<Filters>(
+		upcoming ?? {
+			folder: data.folder,
+			tag: data.tagIds.join(','),
+			domain: data.hostname,
+			creator: data.creator
+		}
 	);
+	let filtered = $derived(Object.values(filterBy).some(Boolean));
+	/** Whether the links that are shown were searched or filtered. */
+	let narrowed = $derived(
+		[data.search, data.folder, data.hostname, data.creator, ...data.tagIds].some(Boolean)
+	);
+
+	let creator = $derived(data.creators.find(({ id }) => id === filterBy.creator));
+	let folderName = $derived(
+		filterBy.folder === NO_FOLDER
+			? NO_FOLDER_NAME
+			: (data.folders.find(({ id }) => id === filterBy.folder)?.name ?? 'Unknown folder')
+	);
+	let tagIds = $derived(filterBy.tag.split(',').filter(Boolean));
 	let tags = $derived(
-		data.tagIds.map(
+		tagIds.map(
 			(wanted) =>
 				data.tags.find(({ id }) => id === wanted) ?? {
 					id: wanted,
@@ -55,7 +70,7 @@
 					label: 'Folder',
 					icon: Folder,
 					placeholder: 'Search folders',
-					selected: data.folder,
+					selected: filterBy.folder,
 					options:
 						data.folders.length > 0
 							? [
@@ -69,7 +84,7 @@
 					label: 'Tags',
 					icon: Tag,
 					placeholder: 'Search tags',
-					selected: data.tagIds.join(','),
+					selected: filterBy.tag,
 					options: data.tags.map(({ id, name, color }) => ({
 						value: id,
 						label: name,
@@ -82,7 +97,7 @@
 					label: 'Domain',
 					icon: Globe,
 					placeholder: 'Search domains',
-					selected: data.hostname,
+					selected: filterBy.domain,
 					options: data.domains.map(({ hostname }) => ({ value: hostname, label: hostname }))
 				},
 				{
@@ -90,7 +105,7 @@
 					label: 'Creator',
 					icon: UserRound,
 					placeholder: 'Search creators',
-					selected: data.creator,
+					selected: filterBy.creator,
 					options: data.creators.map(({ id, name, avatar }) => ({
 						value: id,
 						label: name,
@@ -114,20 +129,14 @@
 	// Results that arrive while someone types must not replace what they typed since.
 	afterNavigate(({ type }) => {
 		if (type !== 'goto') search = data.search;
+		upcoming = null;
 	});
 
 	/** Shows the links for a search and the filters, with some of these changed, from the first page. */
-	function show(changes: Partial<Record<'q' | 'folder' | 'tag' | 'domain' | 'creator', string>>) {
-		const wanted = {
-			q: search,
-			folder: data.folder,
-			tag: data.tagIds.join(','),
-			domain: data.hostname,
-			creator: data.creator,
-			...changes
-		};
+	function show(changes: Partial<Filters> = {}) {
+		upcoming = { ...filterBy, ...changes };
 		const query = new URLSearchParams(
-			Object.entries(wanted)
+			Object.entries({ q: search, ...upcoming })
 				.map(([name, value]) => [name, value.trim()])
 				.filter(([, value]) => value)
 		);
@@ -137,12 +146,12 @@
 
 	function searchSoon() {
 		clearTimeout(timer);
-		timer = setTimeout(() => void show({}), 250);
+		timer = setTimeout(() => void show(), 250);
 	}
 
 	function clear() {
 		search = '';
-		void show({ q: '' });
+		void show();
 	}
 </script>
 
@@ -175,12 +184,9 @@
 					searchSoon();
 				}}
 			/>
-			{#if data.folder}<input type="hidden" name="folder" value={data.folder} />{/if}
-			{#if data.tagIds.length > 0}
-				<input type="hidden" name="tag" value={data.tagIds.join(',')} />
-			{/if}
-			{#if data.hostname}<input type="hidden" name="domain" value={data.hostname} />{/if}
-			{#if data.creator}<input type="hidden" name="creator" value={data.creator} />{/if}
+			{#each Object.entries(filterBy) as [name, value] (name)}
+				{#if value}<input type="hidden" {name} {value} />{/if}
+			{/each}
 			{#if search}
 				<button
 					class="icon absolute top-1/2 right-1.5 size-8 -translate-y-1/2 text-faded"
@@ -230,7 +236,7 @@
 
 {#if filtered}
 	<div class="mb-3 flex flex-wrap gap-2">
-		{#if data.folder}
+		{#if filterBy.folder}
 			{#snippet icon()}<Folder class="size-4 flex-none text-faded" />{/snippet}
 			{@render chip(folderName, icon, () => void show({ folder: '' }))}
 		{/if}
@@ -244,14 +250,14 @@
 			{@render chip(
 				tag.name,
 				icon,
-				() => void show({ tag: data.tagIds.filter((id) => id !== tag.id).join(',') })
+				() => void show({ tag: tagIds.filter((id) => id !== tag.id).join(',') })
 			)}
 		{/each}
-		{#if data.hostname}
+		{#if filterBy.domain}
 			{#snippet icon()}<Globe class="size-4 flex-none text-faded" />{/snippet}
-			{@render chip(data.hostname, icon, () => void show({ domain: '' }))}
+			{@render chip(filterBy.domain, icon, () => void show({ domain: '' }))}
 		{/if}
-		{#if data.creator}
+		{#if filterBy.creator}
 			{#snippet icon()}
 				<UserAvatar
 					class="size-4 text-[0.6rem]"
@@ -284,11 +290,11 @@
 	>
 		{#if narrowed}
 			<p class="wrap-anywhere">
-				No links match{data.search ? ` “${data.search}”` : ''}{data.folder
+				No links match{data.search ? ` “${data.search}”` : ''}{filterBy.folder
 					? ` in ${folderName}`
 					: ''}{tags.length > 0
 					? ` tagged ${tags.map(({ name }) => name).join(' and ')}`
-					: ''}{data.hostname ? ` on ${data.hostname}` : ''}{data.creator
+					: ''}{filterBy.domain ? ` on ${filterBy.domain}` : ''}{filterBy.creator
 					? ` by ${creator?.name ?? 'this creator'}`
 					: ''}.
 			</p>

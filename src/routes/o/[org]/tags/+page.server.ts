@@ -1,11 +1,11 @@
 import { fail } from '@sveltejs/kit';
-import { and, asc, count, eq, sql } from 'drizzle-orm';
+import { and, asc, count, eq } from 'drizzle-orm';
 import { tagColors } from '#lib/labels.ts';
 import { requireMember } from '#lib/server/access.ts';
 import { db } from '#lib/server/db/index.ts';
 import { linkTag, tag } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
-import { checkName } from '#lib/server/labels.ts';
+import { checkName, nameKey } from '#lib/server/labels.ts';
 import { paginate } from '#lib/server/paging.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -20,7 +20,7 @@ export const load: PageServerLoad = async (event) => {
 			.leftJoin(linkTag, eq(linkTag.tagId, tag.id))
 			.where(eq(tag.organizationId, org.id))
 			.groupBy(tag.id)
-			.orderBy(asc(sql`lower(${tag.name})`))
+			.orderBy(asc(tag.nameKey))
 			.limit(paging.limit)
 			.offset(paging.offset)
 			.all()
@@ -33,7 +33,9 @@ function readTag(data: FormData, organizationId: string, id?: string) {
 	const message = checkName(tag, organizationId, name, id);
 	if (message) return { message };
 	const color = tagColors.find((color) => color === text(data, 'color'));
-	return color ? { values: { name, color } } : { message: 'Choose a color.' };
+	return color
+		? { values: { name, nameKey: nameKey(name), color } }
+		: { message: 'Choose a color.' };
 }
 
 export const actions: Actions = {

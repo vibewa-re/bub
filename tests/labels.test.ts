@@ -145,6 +145,7 @@ test('saving a link replaces its folder and tags, but only those the form mentio
 test('a link needs a folder and tags that exist', async () => {
 	const tag = await addTag();
 	expect((await submitLink({ folder: 'gone' })).status).toBe(400);
+	expect((await submitLink({ folder: '' })).status).toBe(400);
 	expect((await submitLink({ tags: `${tag.id},gone` })).status).toBe(400);
 });
 
@@ -162,6 +163,30 @@ describe.each(['folder', 'tag'] as const)('the name of a %s', (kind) => {
 		// It doesn't stand in its own way.
 		expect((await submit('save', { id, name: name.toUpperCase() })).status).toBe(200);
 		expect((await submit('save', { id: 'gone', name: unique('New') })).status).toBe(404);
+	});
+
+	test('is compared and sorted by more than the letters A to Z', async () => {
+		const [zoo, summer] = [unique('Zoo'), unique('Été')];
+		expect((await submit('add', { name: zoo })).status).toBe(200);
+		expect((await submit('add', { name: summer })).status).toBe(200);
+		// The last one looks the same, but has the accents as characters of their own.
+		for (const same of [summer.toUpperCase(), summer.toLowerCase(), summer.normalize('NFD')]) {
+			expect((await submit('add', { name: same })).status, same).toBe(400);
+		}
+		const plain = summer.replaceAll(/é/gi, 'e');
+		expect((await submit('add', { name: plain })).status).toBe(200);
+
+		const { id, name } = await (kind === 'folder' ? addFolder() : addTag());
+		expect((await submit('save', { id, name: summer.toUpperCase() })).status).toBe(400);
+		// Renaming takes the new name and frees the old one.
+		const renamed = unique('Été');
+		expect((await submit('save', { id, name: renamed })).status).toBe(200);
+		expect((await submit('add', { name: renamed.toUpperCase() })).status).toBe(400);
+		expect((await submit('add', { name })).status).toBe(200);
+
+		const { body } = await owner.get(`/o/market/${kind}s`);
+		expect(body.indexOf(summer)).toBeGreaterThan(-1);
+		expect(body.indexOf(summer)).toBeLessThan(body.indexOf(zoo));
 	});
 
 	test('can be the same in another organization', async () => {
