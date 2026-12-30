@@ -1,25 +1,51 @@
-# Publishes a version when its tag is pushed, such as v1.2.0. A tag with a suffix, such as
-# v1.2.0-beta.1, becomes a prerelease and leaves the image's "latest" tag alone.
+# Publishes the version in package.json when a push to main changes it to one without a release yet.
+# A version with a suffix, such as 1.2.0-beta.1, becomes a prerelease and leaves the image's
+# "latest" tag alone.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
 
 permissions:
   contents: read
 
+# Two pushes in a row must not publish the same version twice.
+concurrency: release
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      released: ${{ steps.version.outputs.released }}
+    steps:
+      - uses: actions/checkout@v7
+      # Looks for the release and not for the tag, which may have been pushed along with the commit.
+      - id: version
+        run: |
+          tag=v$(jq -r .version package.json)
+          released=$(gh release list --limit 1000 --json tagName --jq "any(.[]; .tagName == \"$tag\")")
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "released=$released" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   checks:
+    needs: version
+    if: needs.version.outputs.released == 'false'
     uses: ./.github/workflows/checks.yml
 
   release:
-    needs: checks
+    needs: [version, checks]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
       packages: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
@@ -33,8 +59,8 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{version}},value=${{ env.TAG }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.TAG }}
       - uses: docker/build-push-action@v7
         with:
           context: .
@@ -42,8 +68,12 @@ jobs:
           push: true
           tags: ${{ steps.image.outputs.tags }}
           labels: ${{ steps.image.outputs.labels }}
+      # Comes last, so that a push or another run tries again if anything before it failed.
       - run: >
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
-          ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
+          gh release create "$TAG" --target "$GITHUB_SHA" --generate-notes --notes "$NOTES"
+          ${{ contains(env.TAG, '-') && '--prerelease' || '' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          NOTES: >-
+            Make a [backup](https://github.com/${{ github.repository }}#backups) before updating.
+            To go back to an older version, restore it.
