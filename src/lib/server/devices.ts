@@ -32,13 +32,35 @@ const platforms: Record<string, string> = {
 	macOS: 'macOS',
 	Windows: 'Windows'
 };
-/** Headers say nothing about pixels on a first visit, but these tell how large a display is. */
+/** What bowser settles on, by the kind of screen it reads from a user agent. That is all most clicks tell. */
 const devices: Record<string, string> = {
 	mobile: 'Mobile',
 	tablet: 'Tablet',
 	desktop: 'Desktop',
 	tv: 'TV'
 };
+/**
+ * Devices rare enough to pass for the phone or the computer they run the system of, and that only a
+ * name in the user agent gives away. The names, and what gives them away, come from ua-parser-js,
+ * which reads the same user agents. These are tried before what bowser settles on, and in this
+ * order, so a watch is not taken for the phone whose system it runs.
+ */
+const rare: [RegExp, string][] = [
+	[
+		/watch ?os|wear ?os|apple watch|(?:pixel|zen|gear|oppo|oneplus|smart)[- ]?watch|\bsm-[lr]\d\d|moto ?360|\bpebble\b/i,
+		'Watch'
+	],
+	[/\bplaystation\b|\bxbox\b|steam ?deck|\bnintendo\b|\bouya\b|retroid pocket/i, 'Console'],
+	[/oculusbrowser|\bquest\b|mobile vr; ?rv|pico [\w ]+ os\d|\bglass \d/i, 'VR'],
+	[
+		/smart-?tv|hbbtv|netcast|crkey|\broku|appletv|android ?tv|google ?tv|bravia|aquos|vizio|portaltv|shield \w* ?tv|\bmi(?:tv|box)|philips[\w ]*tv|droid .+?aft\w{2}/i,
+		'TV'
+	],
+	// What ua-parser-js calls embedded, of which only the cars open a link.
+	[/tesla|qtcarbrowser|android automotive/i, 'Car']
+];
+/** What the hints of a phone or a computer would otherwise make these into. */
+const rares = new Set(rare.map(([, name]) => name));
 
 /** Reads the `Sec-CH-UA` headers, which Chromium browsers send along with their user agent. */
 export function readHints(headers: Headers) {
@@ -59,9 +81,11 @@ export function deviceOf(userAgent: string | null, hints: Hints | null = null): 
 	const brand = hints.brands.find((name) => Object.hasOwn(brands, name));
 	const os = Object.hasOwn(platforms, hints.platform) ? platforms[hints.platform] : known.os;
 	let { device } = known;
-	if (hints.mobile) device = 'Mobile';
-	// Tablets, and phones that ask for the desktop version of sites, pass for computers otherwise.
-	else if (os === 'Android' && device === 'Desktop') device = 'Tablet';
+	if (!rares.has(device)) {
+		if (hints.mobile) device = 'Mobile';
+		// Tablets, and phones that ask for the desktop version of sites, pass for computers otherwise.
+		else if (os === 'Android' && device === 'Desktop') device = 'Tablet';
+	}
 	return { browser: brand ? brands[brand] : known.browser, os, device };
 }
 
@@ -80,9 +104,14 @@ function parse(userAgent: string): Device {
 	const device = {
 		browser: browsers.has(browserName) ? (shortNames[browserName] ?? browserName) : '',
 		os: os.name !== undefined && systems.has(os.name) ? os.name : '',
-		device: devices[platform.type ?? ''] ?? ''
+		device: rareOf(userAgent) || devices[platform.type ?? ''] || ''
 	};
 	if (parsed.size >= MAX_PARSED) parsed.clear();
 	parsed.set(userAgent, device);
 	return device;
+}
+
+/** The rare device a user agent names, if it names one. */
+function rareOf(userAgent: string): string {
+	return rare.find(([names]) => names.test(userAgent))?.[1] ?? '';
 }

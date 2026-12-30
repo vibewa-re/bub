@@ -58,6 +58,22 @@ const iphone =
 	'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
 const ipad =
 	'Mozilla/5.0 (iPad; CPU OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1';
+/** Rare devices, which only a name in the user agent tells apart. */
+const smartTv =
+	'Mozilla/5.0 (SMART-TV; LINUX; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) 76.0.3809.146/6.0 TV Safari/537.36';
+const fireTv =
+	'Mozilla/5.0 (Linux; Android 9; AFTMM Build/PS7233) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.110 Mobile Safari/537.36';
+const chromecast = `Mozilla/5.0 (X11; Linux armv7l) ${chrome} Safari/537.36 CrKey/1.56.500000`;
+const appleTv =
+	'Mozilla/5.0 (AppleTV; U; CPU AppleTV OS 9_0 like Mac OS X; en_US) AppleWebKit/534.46.0 (KHTML, like Gecko)';
+const appleWatch =
+	'Mozilla/5.0 (Apple Watch; CPU Watch OS 10_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+const galaxyWatch = `Mozilla/5.0 (Linux; Android 11; SM-R880) ${chrome} Safari/537.36`;
+const playstation =
+	'Mozilla/5.0 (PlayStation; PlayStation 5/2.26) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/13.0 Safari/605.1.15';
+const quest = `Mozilla/5.0 (X11; Linux x86_64; Quest 2) ${chrome} VR Safari/537.36 OculusBrowser/24.0.0.0.39.268590806`;
+const tesla =
+	'Mozilla/5.0 (X11; GNU/Linux) AppleWebKit/601.1 (KHTML, like Gecko) Tesla QtCarBrowser Safari/601.1';
 const hints = (brand: string, platform: string, mobile = false) => ({
 	'sec-ch-ua': `"Chromium";v="142", "${brand}";v="142", "Not_A Brand";v="99"`,
 	'sec-ch-ua-platform': `"${platform}"`,
@@ -95,6 +111,22 @@ describe('a click', () => {
 			['Chrome', 'Android', 'Tablet']
 		],
 		['unknown software', 'Mozilla/5.0 Something/1.0', {}, ['', '', '']],
+		['a smart TV', smartTv, {}, ['Tizen', 'Tizen', 'TV']],
+		['a Fire TV', fireTv, {}, ['Chrome', 'Android', 'TV']],
+		['a Chromecast', chromecast, {}, ['Chrome', 'Linux', 'TV']],
+		['an Apple TV', appleTv, {}, ['Safari', '', 'TV']],
+		['an Apple Watch', appleWatch, {}, ['Safari', '', 'Watch']],
+		['a Galaxy Watch', galaxyWatch, {}, ['Chrome', 'Android', 'Watch']],
+		['a PlayStation', playstation, {}, ['Safari', '', 'Console']],
+		['a headset', quest, {}, ['Chrome', 'Linux', 'VR']],
+		['a car', tesla, {}, ['Safari', 'Linux', 'Car']],
+		[
+			// A TV sends the hints of the phone its system comes from.
+			'a TV that hints it is a phone',
+			fireTv,
+			hints('Google Chrome', 'Android', true),
+			['Chrome', 'Android', 'TV']
+		],
 		['made-up hints', windows, hints('<b>x</b>', 'Nonsense'), ['Chrome', 'Windows', 'Desktop']],
 		['broken hints', windows, { 'sec-ch-ua': '"' }, ['Chrome', 'Windows', 'Desktop']]
 	])('knows %s', async (_, userAgent, headers, [browser, os, device]) => {
@@ -224,7 +256,7 @@ describe('the analytics of an organization', () => {
 		expect(tableOf(body, 'Campaign')).toEqual(['winter: 1']);
 		expect(tableOf(body, 'Browser')).toEqual(['Unknown: 2', 'Chrome: 2']);
 		expect(tableOf(body, 'Operating system')).toEqual(['Unknown: 3', 'Linux: 1']);
-		expect(tableOf(body, 'Size')).toEqual(['Unknown: 2', 'Desktop: 1', 'Mobile: 1']);
+		expect(tableOf(body, 'Device')).toEqual(['Unknown: 2', 'Desktop: 1', 'Mobile: 1']);
 
 		const onDomain = await get(`${org.page}?domain=${second.hostname}`);
 		expect(filtersOf(onDomain)).toEqual([`Domain: ${second.hostname}`]);

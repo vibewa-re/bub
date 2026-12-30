@@ -48,7 +48,7 @@
 		utm_content: 'Content',
 		browser: 'Browser',
 		os: 'OS',
-		device: 'Size',
+		device: 'Device',
 		country: 'Country',
 		region: 'Region',
 		city: 'City'
@@ -267,7 +267,7 @@
 				groups={[
 					group('browser', 'Browsers', 'Browser', analytics.tables.browser),
 					group('os', 'OS', 'Operating system', analytics.tables.os),
-					group('device', 'Display sizes', 'Size', analytics.tables.device)
+					group('device', 'Devices', 'Device', analytics.tables.device)
 				]}
 				total={analytics.total}
 				href={toggled}
