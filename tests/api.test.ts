@@ -4,6 +4,8 @@
    -- The answers are JSON, and the tests say what shape they expect. */
 import { execFileSync } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { isWholeKey } from '../src/lib/api/keys.ts';
+import { shareXConfig } from '../src/lib/api/sharex.ts';
 import { emailOf, startInstance, type Instance, type Visitor } from './support/instance.ts';
 
 let bub: Instance;
@@ -204,6 +206,74 @@ describe('an API key', () => {
 		});
 		expect(created.status).toBe(403);
 		expect(bub.db.prepare('SELECT * FROM api_key').all()).toEqual(before);
+	});
+});
+
+describe('the config for ShareX', () => {
+	test('is offered with new keys that can change links', async () => {
+		const create = (fields: Record<string, string>) =>
+			owner.submit('/o/market/api-keys?/create', { name: 'ShareX', ...fields });
+		const offer = 'Use it with ShareX';
+
+		expect((await create({ permissions: 'full' })).body).toContain(offer);
+		const limited = { permissions: 'restricted' };
+		expect((await create({ ...limited, 'scope-links': 'write' })).body).toContain(offer);
+		expect((await create({ ...limited, 'scope-links': 'read' })).body).not.toContain(offer);
+		expect((await owner.get('/o/market/api-keys')).body).not.toContain(offer);
+
+		const homeless = await bub.signUp('Homeless');
+		await bub.createOrganization(homeless, 'Homeless');
+		const reply = await homeless.submit('/o/homeless/api-keys?/create', {
+			name: 'ShareX',
+			permissions: 'full'
+		});
+		expect(reply.body).toContain('Copy your new key now');
+		expect(reply.body).not.toContain(offer);
+	});
+
+	test('is only made with the whole key that it is for', async () => {
+		const key = await createKey(owner, 'market', ['links:write']);
+		const prefix = key.slice(0, 8);
+		expect(isWholeKey(key, prefix)).toBe(true);
+		expect(isWholeKey(prefix, prefix)).toBe(false);
+		expect(isWholeKey(`${key}x`, prefix)).toBe(false);
+		expect(isWholeKey('bub_' + '!'.repeat(32), 'bub_')).toBe(false);
+		expect(isWholeKey(key, 'bub_!!!!')).toBe(false);
+	});
+
+	test('shortens addresses the way ShareX sends them', async () => {
+		const key = await createKey(owner, 'market', ['links:write']);
+		const { body: folder } = await writer('POST', '/folders', { name: unique('Shots') });
+		const { body: tag } = await writer('POST', '/tags', { name: unique('shot'), color: 'teal' });
+
+		for (const [folderId, tagIds] of [
+			[folder.id, [tag.id]],
+			[null, []]
+		] as [string | null, string[]][]) {
+			const config = JSON.parse(
+				shareXConfig({
+					origin: bub.origin,
+					key,
+					domain: { id: domain, hostname: 'go.localhost' },
+					folderId,
+					tagIds
+				})
+			);
+			const destination = 'https://example.com/a?q="quoted"&b=\\';
+			const response = await fetch(config.RequestURL, {
+				method: config.RequestMethod,
+				headers: { ...config.Headers, 'content-type': 'application/json' },
+				body: config.Data.replace('{input}', () => JSON.stringify(destination).slice(1, -1))
+			});
+			expect(response.status).toBe(201);
+			const link: any = await response.json();
+			expect(link.url).toContain('go.localhost');
+			expect(link).toMatchObject({ domainId: domain, folderId, tagIds });
+			expect(link.destination).toContain('example.com/a?q=');
+		}
+		// Other tests expect to know every folder and tag there is.
+		expect((await writer('DELETE', `/folders/${folder.id}`)).status).toBe(204);
+		expect((await writer('DELETE', `/tags/${tag.id}`)).status).toBe(204);
 	});
 });
 
