@@ -35,6 +35,8 @@ export type AnalyticsRow = {
 	/** What to filter by to see only these clicks. */
 	value: string;
 	label: string;
+	/** The label in two parts, for a place that is within others. */
+	place?: { name: string; within: string };
 	clicks: number;
 	/** For a path that isn't one of the link's anymore. */
 	removed?: boolean;
@@ -52,7 +54,7 @@ export const count = new Intl.NumberFormat('en');
 export function labelOf(key: Dimension, value: string): string {
 	if (value) {
 		if (key === 'country') return countryName(value);
-		if (key === 'region' || key === 'city') return placeName(value);
+		if (key === 'region' || key === 'city') return placeParts(value).join(', ');
 		return value;
 	}
 	return key === 'source' ? 'Direct or unknown' : key.startsWith('utm_') ? 'None' : 'Unknown';
@@ -66,9 +68,16 @@ export function countryName(code: string): string {
 	return /^[A-Z]{2}$/.test(code) ? (countryNames.of(code) ?? code) : code;
 }
 
-/** A place as one would write it: `US|Oregon|Portland` is "Portland, Oregon, US". */
-function placeName(value: string): string {
+/** A region or city apart from what it is in: `US|Oregon|Portland` is "Portland" in "Oregon, US". */
+export function placeOf(key: Dimension, value: string): AnalyticsRow['place'] {
+	if (key !== 'region' && key !== 'city') return undefined;
+	const [name, ...within] = placeParts(value);
+	return within.length > 0 ? { name, within: within.join(', ') } : undefined;
+}
+
+/** The parts of a place as one would write them: `US|Oregon|Portland` is Portland, Oregon, US. */
+function placeParts(value: string): string[] {
 	const parts = value.split('|').filter(Boolean).reverse();
 	// Such as Berlin, which is a city and a region.
-	return parts.filter((part, index) => part !== parts[index - 1]).join(', ');
+	return parts.filter((part, index) => part !== parts[index - 1]);
 }
