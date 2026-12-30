@@ -62,10 +62,8 @@
 {#if data.domains.length > 0}
 	<ul class="rows">
 		{#each data.domains as domain (domain.id)}
-			<li class="flex-nowrap!">
-				<span
-					class="-mr-1 grid size-9 flex-none max-sm:hidden place-items-center rounded-lg border border-line bg-black text-faded"
-				>
+			<li>
+				<span class="tile -mr-1 max-sm:hidden">
 					<Globe class="size-5" />
 				</span>
 				<div class="min-w-0 flex-1">
@@ -102,5 +100,5 @@
 	</ul>
 	<Pagination {...data.paging} noun="domain" />
 {:else}
-	<p class="rounded-xl border border-line bg-field px-4 py-8 text-center">No domains yet.</p>
+	<p class="empty-state">No domains yet.</p>
 {/if}

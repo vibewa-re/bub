@@ -18,7 +18,7 @@
 {#if phone.current}
 	<Drawer {title} menu bind:open>
 		{#snippet trigger(props)}
-			<button {...props} class="icon -mr-2 text-faded hover:text-ink" aria-label={label}>
+			<button {...props} class="icon quiet -mr-2" aria-label={label}>
 				<EllipsisVertical class="size-5" />
 			</button>
 		{/snippet}
@@ -43,7 +43,7 @@
 			{#snippet trigger(props)}
 				<DropdownMenu.Trigger
 					{...props}
-					class="icon -mr-2 text-faded hover:text-ink data-[state=open]:bg-white/10 data-[state=open]:text-ink"
+					class="icon quiet -mr-2 data-[state=open]:bg-white/10 data-[state=open]:text-ink"
 					aria-label={label}
 				>
 					<EllipsisVertical class="size-5" />

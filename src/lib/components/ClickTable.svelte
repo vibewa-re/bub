@@ -122,10 +122,7 @@
 	{/if}
 {/snippet}
 
-<Tabs.Root
-	bind:value={group}
-	class="flex lg:min-h-72 min-w-0 flex-col rounded-xl border border-line bg-field p-3 sm:p-4"
->
+<Tabs.Root bind:value={group} class="box flex min-w-0 flex-col lg:min-h-72">
 	<div class="mb-3 flex items-center justify-between gap-3">
 		<Tabs.List class="flex min-w-0 flex-wrap gap-x-4 gap-y-1">
 			{#each groups as { label }, index (label)}

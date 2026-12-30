@@ -47,7 +47,7 @@
 				</DropdownMenu.Item>
 			{/each}
 			{#if canCreate}
-				<DropdownMenu.Separator class="my-1 border-t border-line" />
+				<DropdownMenu.Separator class="rule" />
 				<DropdownMenu.Item>
 					{#snippet child({ props })}
 						<a {...props} class="menu-link" href={resolve('/new')}><Plus />New organization</a>

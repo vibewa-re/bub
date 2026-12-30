@@ -69,9 +69,7 @@
 </script>
 
 <!-- The name's link covers the whole row. What else can be clicked lies on top of it. -->
-<li
-	class="relative flex items-center gap-3 border-b border-line px-3 py-2 leading-snug last:border-b-0 hover:bg-white/3 sm:px-4"
->
+<li class="gap-3 leading-snug hover:bg-white/5">
 	<SiteIcon url={link.destination} {archived} />
 	<div class="min-w-0 flex-1">
 		<div class="flex items-center gap-1">

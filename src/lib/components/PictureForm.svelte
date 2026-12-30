@@ -74,7 +74,7 @@
 </script>
 
 <form
-	class="form mt-8 max-w-xl"
+	class="form apart max-w-xl"
 	method="post"
 	action="?/picture"
 	enctype="multipart/form-data"
@@ -84,9 +84,7 @@
 	<div class="flex items-center gap-4">
 		{@render preview(chosen)}
 		<!-- The input itself is hidden, so its label has to show that it has the focus. -->
-		<label
-			class="button quiet cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-blue-bright"
-		>
+		<label class="button quiet cursor-pointer focus-within-ring">
 			<Upload />
 			Upload {noun}
 			<input
@@ -117,14 +115,14 @@
 			placeholder="https://example.com/picture.png"
 			aria-describedby="{id}-hint"
 		/>
-		<small id="{id}-hint" class="text-faded">
+		<small id="{id}-hint" class="hint">
 			bub keeps a copy. If the picture there changes, save it again to get the new one.
 		</small>
 	</label>
 	<p class="error" id="{id}-error" role="alert">
 		{unreadable ? "Your browser can't open that file as a picture." : message}
 	</p>
-	<div class="flex flex-wrap items-center gap-4">
+	<div class="actions">
 		<button
 			class={['button', !chosen && (!url || url === picture?.url) && 'quiet']}
 			disabled={busy}

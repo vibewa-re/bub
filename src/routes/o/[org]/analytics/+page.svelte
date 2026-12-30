@@ -46,11 +46,8 @@
 <Analytics analytics={data.analytics} base={resolve('/o/[org]/analytics', params)} {filters}>
 	{#snippet heading()}<h1>Analytics</h1>{/snippet}
 	{#snippet aside()}
-		<a
-			class="tap inline-flex flex-none items-center gap-1 text-sm text-faded no-underline hover:text-ink"
-			href={resolve('/o/[org]/links/[link]', { ...params, link })}
-		>
-			Open link<ArrowRight class="size-4" />
+		<a class="quiet-link" href={resolve('/o/[org]/links/[link]', { ...params, link })}>
+			Open link<ArrowRight />
 		</a>
 	{/snippet}
 </Analytics>

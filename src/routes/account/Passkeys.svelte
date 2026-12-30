@@ -55,18 +55,18 @@
 	});
 </script>
 
-<section class="mt-8 grid max-w-xl gap-3">
+<section class="section max-w-xl">
 	<h2>Passkeys</h2>
 	<p>
 		Log in with your fingerprint, face or screen lock, or with a security key, instead of your
 		password. This doesn't ask for a code, because a passkey is two factors in one.
 	</p>
 	{#if passkeys.length > 0}
-		<ul class="rows">
+		<ul class="rows wrapping">
 			{#each passkeys as { id, name, createdAt } (id)}
 				<li>
 					<div class="grid min-w-0 wrap-anywhere">
-						<strong class="font-semibold">{name ?? 'Passkey'}</strong>
+						<strong>{name ?? 'Passkey'}</strong>
 						{#if createdAt}
 							<span class="text-faded">Added on {day.format(createdAt)}</span>
 						{/if}

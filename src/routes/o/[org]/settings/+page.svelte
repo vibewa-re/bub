@@ -44,7 +44,7 @@
 	{/snippet}
 </PictureForm>
 
-<div class="mt-8">
+<div class="apart">
 	<ConfirmDialog title="Delete organization" action="?/delete" done="Organization deleted">
 		{#snippet trigger(props)}
 			<button {...props} class="text-button error">Delete organization</button>

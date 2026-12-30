@@ -93,7 +93,7 @@
 			{#snippet tooltip()}
 				<Tooltip.Root variant="none" motion="none" portal={false}>
 					{#snippet children({ data }: { data: { date: Date; clicks: number } })}
-						<div class="rounded-lg border border-line bg-muted px-3 py-2 shadow-2xl">
+						<div class="tip">
 							<p class="text-sm text-faded">{long.format(data.date)}</p>
 							<p class="font-semibold tabular-nums">
 								{count.format(data.clicks)}

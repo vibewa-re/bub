@@ -16,7 +16,7 @@
 	const id = $props.id();
 </script>
 
-<div class="grid gap-1.5">
+<div class="grid gap-1">
 	<h2 id="{id}-legend">{legend}</h2>
 	<RadioGroup.Root
 		class="grid gap-0.5"

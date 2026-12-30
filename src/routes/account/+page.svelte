@@ -61,7 +61,7 @@
 		{/snippet}
 	</PictureForm>
 
-	<form class="form mt-8 max-w-xl" method="post" action="?/email" {@attach enhance()}>
+	<form class="form apart max-w-xl" method="post" action="?/email" {@attach enhance()}>
 		<h2>Change email address</h2>
 		<p>Your address is <strong class="wrap-anywhere">{data.email}</strong>.</p>
 		<label class="field">
@@ -84,7 +84,7 @@
 		</p>
 	</form>
 
-	<form class="form mt-8 max-w-xl" method="post" action="?/password" {@attach enhance()}>
+	<form class="form apart max-w-xl" method="post" action="?/password" {@attach enhance()}>
 		<h2>Change password</h2>
 		<!-- Tells password managers which saved login to update. -->
 		<input type="email" value={data.email} autocomplete="username" readonly hidden />
@@ -121,7 +121,7 @@
 
 	<Passkeys passkeys={data.passkeys} />
 
-	<section class="mt-8 grid max-w-xl gap-3">
+	<section class="section max-w-xl">
 		<h2>Delete account</h2>
 		{#if data.blockers.instance}
 			<p>
@@ -134,7 +134,7 @@
 				You're the only admin of these organizations. Make another member an admin, or delete the
 				organization in its settings first.
 			</p>
-			<ul class="rows">
+			<ul class="rows wrapping">
 				{#each data.blockers.organizations as { name, slug } (slug)}
 					<li>
 						<a class="name" href={resolve('/o/[org]/members', { org: slug })}>{name}</a>

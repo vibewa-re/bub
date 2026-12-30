@@ -15,7 +15,7 @@
 
 	{#if data.userEmail === null}
 		<p class="wrap-anywhere">The invitation is for {email}.</p>
-		<div class="flex items-center gap-6">
+		<div class="actions">
 			<a class="button" href={resolve(`/(auth)/signup?invite=${id}`)}>Sign up</a>
 			<a href={resolve(`/(auth)/login?invite=${id}`)}>Log in</a>
 		</div>

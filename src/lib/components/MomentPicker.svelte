@@ -16,7 +16,7 @@
 		</span>
 		{#if typed.day}
 			<button
-				class="icon text-faded hover:text-ink"
+				class="icon quiet"
 				type="button"
 				aria-label="Clear the day"
 				onclick={() => (typed.day = undefined)}
@@ -29,7 +29,7 @@
 	<label class="field grid-cols-[1fr_auto] items-center gap-x-4">
 		<span class="grid">
 			Time
-			<small class="text-faded">In your time zone, {timeZone}</small>
+			<small class="hint">In your time zone, {timeZone}</small>
 		</span>
 		<input type="time" bind:value={typed.time} required />
 	</label>
