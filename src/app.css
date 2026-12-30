@@ -200,6 +200,11 @@
 		@apply hover:bg-white/10 current:bg-blue;
 	}
 
+	/* Names the links below it in the sidebar. */
+	.nav-heading {
+		@apply mt-4 px-2.5 pb-1 text-xs font-semibold tracking-wider text-faded uppercase;
+	}
+
 	.menu-link {
 		@apply outline-none current:text-blue-soft data-highlighted:bg-muted;
 	}

@@ -9,6 +9,7 @@ import {
 	uniqueIndex,
 	type AnySQLiteColumn
 } from 'drizzle-orm/sqlite-core';
+import type { Scope } from '../../api/keys';
 import { tagColors } from '../../labels';
 import { locationSources } from '../../location-sources';
 import { siteIconSources } from '../../site-icons';
@@ -166,6 +167,32 @@ export const linkTag = sqliteTable(
 		primaryKey({ columns: [table.linkId, table.tagId] }),
 		index('link_tag_tag_idx').on(table.tagId)
 	]
+);
+
+/**
+ * A key that programs use the API with, in the name of the organization and not of a person, so
+ * it goes on working when whoever created it leaves.
+ */
+export const apiKey = sqliteTable(
+	'api_key',
+	{
+		id: id(),
+		organizationId: text('organization_id')
+			.notNull()
+			.references(() => organization.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		/** How the key starts, to tell keys apart. The rest is only known to whoever has it. */
+		prefix: text('prefix').notNull(),
+		/** SHA-256 of the key. Keys are long and random, so they don't need a slow hash. */
+		hash: text('hash').notNull().unique(),
+		/** What the key is limited to. Null means everything, also what the API learns later. */
+		scopes: text('scopes', { mode: 'json' }).$type<Scope[]>(),
+		createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+		/** Only roughly, because it isn't written on every request. */
+		lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+		createdAt: createdAt()
+	},
+	(table) => [index('api_key_organization_idx').on(table.organizationId)]
 );
 
 /**

@@ -78,16 +78,17 @@ export function readLinkForm(data: FormData) {
 }
 
 /**
- * Creates a link on a domain in the name of `userId`, or replaces the settings and paths of an
- * existing one, which also moves it to that domain.
+ * Creates a link on a domain in the name of `userId`, which is null for an API key, or replaces
+ * the settings and paths of an existing one, which also moves it to that domain. Returns the
+ * link's id, or why it couldn't be saved.
  * An existing password stays if the field for a new one is empty, and so do the folder and the tags
  * if the form says nothing about them.
  */
 export async function saveLink(
 	domainId: string,
-	target: { linkId: string } | { userId: string },
+	target: { linkId: string } | { userId: string | null },
 	form: ReturnType<typeof readLinkForm>
-): Promise<{ message: string; status?: 404 } | null> {
+): Promise<{ message: string; status?: 404 | 409 } | { id: string }> {
 	let linkId = 'linkId' in target ? target.linkId : null;
 
 	const destination = parseDestination(form.destination);
@@ -206,8 +207,12 @@ export async function saveLink(
 			.all()
 			// The path may only be taken on another domain than the one it is wanted on.
 			.find(({ domainId, path }) => paths.has(`${domainId}/${path}`));
-		if (taken)
-			return { message: `${taken.hostname}/${taken.path} already belongs to another link.` };
+		if (taken) {
+			return {
+				status: 409,
+				message: `${taken.hostname}/${taken.path} already belongs to another link.`
+			};
+		}
 
 		if (linkId) {
 			// Old clicks without a hostname were on the domain that the link is about to leave.
@@ -247,7 +252,7 @@ export async function saveLink(
 					.run();
 			}
 		}
-		return null;
+		return { id: linkId };
 	});
 }
 

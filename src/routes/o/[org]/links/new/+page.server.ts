@@ -37,8 +37,10 @@ export const actions: Actions = {
 			.get();
 		if (!owned) return fail(400, { message: 'Choose a domain.', values });
 
-		const error = await saveLink(owned.id, { userId: requireUser(event.locals).id }, link);
-		if (error) return fail(error.status ?? 400, { message: error.message, values });
+		const saved = await saveLink(owned.id, { userId: requireUser(event.locals).id }, link);
+		if ('message' in saved) {
+			return fail(saved.status === 404 ? 404 : 400, { message: saved.message, values });
+		}
 
 		redirect(303, `/o/${org.slug}`);
 	}

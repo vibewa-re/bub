@@ -87,8 +87,10 @@ export const actions: Actions = {
 		if (domainId !== found.domainId && !listDomains(org.id).some(({ id }) => id === domainId)) {
 			return fail(400, { message: 'Choose a domain that can have links.' });
 		}
-		const failure = await saveLink(domainId, { linkId: found.id }, readLinkForm(data));
-		if (failure) return fail(failure.status ?? 400, { message: failure.message });
+		const saved = await saveLink(domainId, { linkId: found.id }, readLinkForm(data));
+		if ('message' in saved) {
+			return fail(saved.status === 404 ? 404 : 400, { message: saved.message });
+		}
 	},
 	archive: (event) => setArchived(event, new Date()),
 	unarchive: (event) => setArchived(event, null),
