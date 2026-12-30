@@ -307,4 +307,4 @@ GitHub runs the same three on every push. It also runs `bash tests/docker.sh`, w
 
 To run your own changes with Docker, use `docker compose up -d --build`.
 
-To release a version, run `npm version 1.2.0` on an up-to-date `main` and `git push --follow-tags`. Once all checks pass, GitHub publishes the image and the release.
+To release a version, run `npm version 1.2.0 --no-git-tag-version` and commit that, in a pull request or on `main`. Once it is on `main` and all checks pass, GitHub publishes the image, the tag and the release, with everything on `main` up to then. Pushes that leave the version as it is don't release anything.
