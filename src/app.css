@@ -17,6 +17,49 @@
 	}
 }
 
+/* The focus outline, for a box whose field inside it has the focus. */
+@utility focus-within-ring {
+	&:has(:focus-visible) {
+		outline: 3px solid var(--focus, var(--color-blue-bright));
+		outline-offset: var(--focus-offset, 3px);
+	}
+}
+
+/*
+ * The rules that everything below follows. Reach for a class from this file before writing
+ * the same utilities a second time.
+ *
+ * Space, between things:
+ *   gap-1     a label and its field
+ *   gap-1.5   an icon and its text
+ *   gap-2.5   buttons side by side
+ *   gap-3     what belongs to one section; panels next to each other (gap-4 from `sm`)
+ *   gap-4     the fields of a form
+ *   apart     one section and the next: mt-6 on phones, mt-8 from `sm`
+ *
+ * Space, inside things:
+ *   px-3 py-2       fields, buttons and tips
+ *   p-3, sm:p-4     panels
+ *   px-3 py-2       rows in a list (sm:px-4)
+ *   p-5             dialogs
+ *
+ * Corners, by what the thing is:
+ *   rounded-full    people, and what can be taken away or switched: pills and chips
+ *   rounded-xl      what holds other things: panels, menus, dialogs, toasts
+ *   rounded-lg      what gets pressed or typed in: buttons, fields, tiles, tips
+ *   rounded-md      marks inside a line: badges, checkboxes, bars
+ *   rounded-sm      pictures from elsewhere
+ *
+ * Lines:
+ *   border-line         around and between what only shows something
+ *   border-field-line   around what takes input
+ *
+ * Lighter on hover: bg-white/5 for rows, bg-white/10 for bare controls, bg-white/20 for
+ * controls that are tinted already.
+ *
+ * Icons are size-4 next to small text and size-5 in buttons, menus and navigation.
+ */
+
 /* The only colours there are: Tailwind's own palette is switched off. */
 @theme static {
 	--color-*: initial;
@@ -71,6 +114,9 @@
 		--safe-right: env(safe-area-inset-right, 0px);
 		--gutter: max(clamp(1rem, 3.5vw, 3.5rem), var(--safe-left), var(--safe-right));
 
+		/* How long and how things move in and out. */
+		--motion: 0.2s ease-out;
+
 		color-scheme: dark;
 		line-height: 1.4;
 		@apply bg-surface text-ink;
@@ -86,6 +132,10 @@
 
 	small {
 		@apply text-sm font-normal;
+	}
+
+	strong {
+		@apply font-semibold;
 	}
 
 	:focus-visible {
@@ -126,8 +176,44 @@
 		@apply text-2xl leading-none font-black tracking-tight no-underline;
 	}
 
+	/* A page's heading, with what acts on the whole page next to it. */
 	.title {
-		@apply mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6;
+		@apply mb-3 flex flex-wrap items-center justify-between gap-2 sm:mb-5 sm:gap-2.5;
+	}
+
+	/* Stands apart from what is above it, as one part of a page from the last. */
+	.apart {
+		@apply mt-6 sm:mt-8;
+	}
+
+	/* One part of a page, under its own heading. */
+	.section {
+		@apply mt-6 grid gap-3 sm:mt-8;
+	}
+
+	/* Buttons side by side. What looks like text among them needs more room to stand apart. */
+	.actions {
+		@apply flex flex-wrap items-center gap-2.5;
+
+		> * + :is(.text-button, a:not(.button)),
+		> :is(.text-button, a:not(.button)) + * {
+			@apply ml-1.5;
+		}
+	}
+
+	/* A box that holds one thing: a chart, a table, a message. */
+	.box {
+		@apply rounded-xl border border-line bg-field p-3 sm:p-4;
+	}
+
+	/* What a list shows when there is nothing in it, and what to do about that. */
+	.empty-state {
+		@apply flex flex-col items-center justify-center gap-3 rounded-xl border border-line bg-field px-4 py-8 text-center text-balance;
+	}
+
+	/* What floats next to the pointer and only tells something. */
+	.tip {
+		@apply rounded-lg border border-line bg-muted px-3 py-2 text-ink shadow-2xl;
 	}
 
 	/* What opens from a button, over the rest of the page. */
@@ -148,13 +234,13 @@
 	/* Fades in and out, and dialogs also move up a little. Drawer.svelte does the same. */
 	@media (prefers-reduced-motion: no-preference) {
 		.overlay {
-			transition: opacity 0.2s ease-out;
+			transition: opacity var(--motion);
 		}
 
 		.dialog {
 			transition:
-				translate 0.2s ease-out,
-				opacity 0.2s ease-out;
+				translate var(--motion),
+				opacity var(--motion);
 		}
 
 		.overlay[data-ending-style],
@@ -185,6 +271,25 @@
 		svg {
 			@apply size-5;
 		}
+
+		/* Stays in the background until it is needed. */
+		&.quiet {
+			@apply text-faded hover:text-ink;
+		}
+
+		/* Inside a field or a toast. */
+		&.small {
+			@apply size-8;
+
+			svg {
+				@apply size-4;
+			}
+		}
+	}
+
+	/* A square that holds an icon, in front of a row's name. */
+	.tile {
+		@apply grid size-9 flex-none place-items-center rounded-lg border border-line bg-black text-faded;
 	}
 
 	.nav-link,
@@ -209,11 +314,21 @@
 		@apply outline-none current:text-blue-soft data-highlighted:bg-muted;
 	}
 
+	/* The line between two groups in a menu. */
+	.rule {
+		@apply my-1 border-t border-line;
+	}
+
 	.rows {
 		@apply overflow-hidden rounded-xl border border-line bg-field;
 
 		> li {
-			@apply relative flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line px-3 py-2.5 last:border-b-0 sm:px-4;
+			@apply relative flex items-center justify-between gap-x-4 gap-y-2 border-b border-line px-3 py-2 last:border-b-0 sm:px-4;
+		}
+
+		/* Where a row holds more than fits on one line of a phone. */
+		&.wrapping > li {
+			@apply flex-wrap;
 		}
 	}
 
@@ -224,7 +339,7 @@
 
 	/* The link covers the whole row. What else can be clicked lies on top of it. */
 	a.name {
-		@apply text-blue-soft after:absolute after:inset-0 hover:after:bg-white/3;
+		@apply text-blue-soft after:absolute after:inset-0 hover:after:bg-white/5;
 	}
 
 	/* A name and a number per row. */
@@ -292,6 +407,20 @@
 		@apply hover:border-field-line hover:bg-muted;
 	}
 
+	/* There is no such page. */
+	span.page-link {
+		@apply opacity-40;
+	}
+
+	/* A way back or onward that stays out of the way. */
+	.quiet-link {
+		@apply tap inline-flex flex-none items-center gap-1 text-sm text-faded no-underline hover:text-ink;
+
+		svg {
+			@apply size-4;
+		}
+	}
+
 	/* A short fact next to a row's name. */
 	.badge {
 		@apply inline-flex flex-none items-center gap-1.5 rounded-md bg-muted px-1.5 py-0.5 text-sm font-medium tabular-nums;
@@ -338,6 +467,11 @@
 		@apply grid gap-1 font-medium;
 	}
 
+	/* What a field is for, or what happens when it changes. */
+	.hint {
+		@apply text-sm font-normal text-faded;
+	}
+
 	.field :is(input, select, textarea),
 	.input {
 		@apply min-h-10 w-full min-w-0 rounded-lg border border-field-line bg-field px-3 py-2 font-normal text-ink pointer-coarse:min-h-11;
@@ -345,7 +479,7 @@
 
 	/* Two fields in one box, for the two halves of an address. */
 	.joined {
-		@apply grid grid-cols-2 overflow-hidden rounded-lg border border-field-line bg-field has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-blue-bright sm:grid-cols-[2fr_3fr];
+		@apply grid grid-cols-2 overflow-hidden rounded-lg border border-field-line bg-field focus-within-ring sm:grid-cols-[2fr_3fr];
 
 		.part {
 			@apply min-h-10 w-full min-w-0 px-3 py-2 outline-none pointer-coarse:min-h-11;
@@ -373,9 +507,18 @@
 		}
 	}
 
+	/* What the list is narrowed down to. Takes that away again when clicked. */
+	.pill {
+		@apply tap inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-muted px-3 py-1 text-sm no-underline hover:border-field-line;
+
+		svg {
+			@apply size-4 flex-none text-faded;
+		}
+	}
+
 	/* A day in a calendar. */
 	.day {
-		@apply grid h-9 w-full cursor-pointer place-items-center rounded-lg tabular-nums hover:bg-white/10 data-today:font-bold data-today:text-blue-soft data-selected:bg-blue-bright data-selected:text-white data-outside-month:pointer-events-none data-outside-month:opacity-35;
+		@apply grid h-9 w-full cursor-pointer place-items-center rounded-lg tabular-nums hover:bg-white/10 data-today:font-bold data-today:text-blue-soft data-selected:bg-blue-bright data-selected:text-white data-outside-month:pointer-events-none data-outside-month:opacity-40;
 	}
 
 	.choice {

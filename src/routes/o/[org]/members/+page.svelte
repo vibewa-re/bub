@@ -111,15 +111,15 @@
 	{/if}
 </div>
 
-<p class="error not-empty:mb-6" role="alert">{inviting ? '' : (message ?? '')}</p>
+<p class="error not-empty:mb-4" role="alert">{inviting ? '' : (message ?? '')}</p>
 
 <ul class="rows">
 	{#each data.members as member (member.id)}
-		<li class="flex-nowrap!">
+		<li>
 			<div class="flex min-w-0 flex-1 items-center gap-3">
 				<UserAvatar class="size-9" name={member.name} src={member.avatar} />
 				<div class="grid min-w-0 leading-snug wrap-anywhere">
-					<strong class="font-semibold">{member.name}</strong>
+					<strong>{member.name}</strong>
 					<span class="text-sm text-faded">{member.email}</span>
 				</div>
 			</div>
@@ -154,14 +154,14 @@
 <Pagination {...data.paging} noun="member" />
 
 {#if data.invitations.length > 0}
-	<section class="mt-8 grid gap-4">
+	<section class="section">
 		<h2>Pending invitations</h2>
 		<p>Each link works for 7 days, and only for its recipient.</p>
 		<ul class="rows">
 			{#each data.invitations as invitation (invitation.id)}
-				<li class="flex-nowrap!">
+				<li>
 					<div class="grid min-w-0 leading-snug wrap-anywhere">
-						<strong class="font-semibold">{invitation.email}</strong>
+						<strong>{invitation.email}</strong>
 						<span class="text-sm text-faded">{invitation.role}</span>
 					</div>
 					<ActionMenu

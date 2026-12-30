@@ -25,7 +25,7 @@
 	{#if data.organizations.length > 0}
 		<ul class="rows">
 			{#each data.organizations as organization (organization.slug)}
-				<li class="flex-nowrap! justify-start!">
+				<li class="justify-start">
 					<OrganizationIcon
 						class="size-9 text-xl"
 						name={organization.name}

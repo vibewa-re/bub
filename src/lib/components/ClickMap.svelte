@@ -119,7 +119,7 @@
 
 				<Tooltip.Root variant="none" motion="none" portal={false}>
 					{#snippet children({ data: row }: { data: AnalyticsRow })}
-						<div class="rounded-lg border border-line bg-muted px-3 py-2 shadow-2xl">
+						<div class="tip">
 							<p class="flex items-center gap-2 text-sm text-faded">
 								<ClickIcon of="country" {row} />{row.label}
 							</p>

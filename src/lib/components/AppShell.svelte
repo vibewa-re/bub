@@ -113,7 +113,7 @@
 			<a class="wordmark tap" href={resolve('/')}>bub</a>
 			<DropdownMenu.Root>
 				<DropdownMenu.Trigger
-					class="tap ml-auto grid size-8 flex-none rounded-full ring-blue-bright hover:ring-3 data-[state=open]:ring-3"
+					class="tap ml-auto grid size-8 flex-none rounded-full ring-blue-bright hover:ring-2 data-[state=open]:ring-2"
 					aria-label="Open user menu"
 				>
 					<UserAvatar class="size-full" name={account?.name ?? ''} src={account?.avatar} />
@@ -127,10 +127,10 @@
 						preventScroll={false}
 					>
 						<div class="grid px-2.5 py-1 leading-snug wrap-anywhere">
-							<strong class="font-semibold">{account?.name}</strong>
-							<small class="text-faded">{account?.email}</small>
+							<strong>{account?.name}</strong>
+							<small class="hint">{account?.email}</small>
 						</div>
-						<DropdownMenu.Separator class="my-1 border-t border-line" />
+						<DropdownMenu.Separator class="rule" />
 						<DropdownMenu.Item class="menu-link" child={accountItem} />
 						{#if page.data.isAdmin}<DropdownMenu.Item class="menu-link" child={adminItem} />{/if}
 						<DropdownMenu.Item
@@ -204,7 +204,7 @@
 
 	@media (prefers-reduced-motion: no-preference) {
 		.drawer {
-			transition: translate 0.18s ease-out;
+			transition: translate var(--motion);
 		}
 
 		.drawer[data-ending-style] {
@@ -213,7 +213,7 @@
 		}
 
 		:global(.drawer-overlay) {
-			transition: opacity 0.18s ease-out;
+			transition: opacity var(--motion);
 		}
 
 		:global(.drawer-overlay[data-ending-style]) {

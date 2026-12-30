@@ -160,8 +160,8 @@
 	@media (prefers-reduced-motion: no-preference) {
 		.panel {
 			transition:
-				translate 0.2s ease-out,
-				opacity 0.2s ease-out;
+				translate var(--motion),
+				opacity var(--motion);
 		}
 
 		.panel.dragging {

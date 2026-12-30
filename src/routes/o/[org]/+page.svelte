@@ -159,7 +159,7 @@
 	<title>Links · bub</title>
 </svelte:head>
 
-<div class="mb-3 flex flex-wrap items-center gap-2 sm:mb-5 sm:gap-2.5">
+<div class="title">
 	<!-- Phones get two lines: the title with the main button, then the search with the filter. -->
 	<h1 class="mr-auto max-sm:basis-1/2">Links</h1>
 	{#if narrowed || data.paging.count > 0}
@@ -189,12 +189,12 @@
 			{/each}
 			{#if search}
 				<button
-					class="icon absolute top-1/2 right-1.5 size-8 -translate-y-1/2 text-faded"
+					class="icon quiet small absolute top-1/2 right-1 -translate-y-1/2"
 					type="button"
 					aria-label="Clear search"
 					onclick={clear}
 				>
-					<X class="size-4" />
+					<X />
 				</button>
 			{/if}
 		</form>
@@ -222,15 +222,10 @@
 </div>
 
 {#snippet chip(label: string, icon: Snippet, clear: () => void)}
-	<button
-		class="tap inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-muted px-3 py-1 text-sm hover:border-field-line"
-		type="button"
-		aria-label="Stop filtering by {label}"
-		onclick={clear}
-	>
+	<button class="pill" type="button" aria-label="Stop filtering by {label}" onclick={clear}>
 		{@render icon()}
 		<span class="truncate">{label}</span>
-		<X class="size-4 flex-none text-faded" />
+		<X />
 	</button>
 {/snippet}
 
@@ -271,7 +266,7 @@
 {/if}
 
 {#if data.links.length > 0}
-	<ul class="overflow-hidden rounded-xl border border-line bg-field">
+	<ul class="rows">
 		{#each data.links as link (link.id)}
 			<LinkRow
 				{link}
@@ -285,9 +280,7 @@
 	</ul>
 	<Pagination {...data.paging} noun="link" />
 {:else}
-	<div
-		class="flex flex-col items-center gap-3 rounded-xl border border-line bg-field px-4 py-8 text-center"
-	>
+	<div class="empty-state">
 		{#if narrowed}
 			<p class="wrap-anywhere">
 				No links match{data.search ? ` “${data.search}”` : ''}{filterBy.folder

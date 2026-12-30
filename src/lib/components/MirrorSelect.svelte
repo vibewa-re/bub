@@ -21,6 +21,6 @@
 		...domains.map(({ id, hostname }) => ({ value: id, label: hostname }))
 	]}
 />
-<small class="text-faded">
+<small class="hint">
 	A mirror opens every link of another domain and can't have links of its own
 </small>

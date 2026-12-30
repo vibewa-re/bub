@@ -31,7 +31,7 @@
 	</Tooltip.Trigger>
 	<Tooltip.Portal>
 		<Tooltip.Content
-			class="pointer-events-none z-20 max-w-64 rounded-lg border border-line bg-muted px-2.5 py-1.5 text-sm text-ink shadow-2xl wrap-anywhere"
+			class="tip pointer-events-none z-20 max-w-64 text-sm wrap-anywhere"
 			sideOffset={6}
 			collisionPadding={8}
 		>

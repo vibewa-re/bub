@@ -8,6 +8,7 @@
 	import Trash from '@lucide/svelte/icons/trash';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import ActionMenu from '#lib/components/ActionMenu.svelte';
 	import Analytics from '#lib/components/Analytics.svelte';
 	import CopyButton from '#lib/components/CopyButton.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -25,6 +26,8 @@
 	let { data, params }: PageProps = $props();
 
 	let editing = $state(false);
+	let deleting = $state(false);
+	let archiving = $state<HTMLFormElement>();
 
 	let archived = $derived(data.link.state === 'archived');
 	let main = $derived(data.link.addresses[0]);
@@ -36,11 +39,8 @@
 	<title>{name} · bub</title>
 </svelte:head>
 
-<a
-	class="tap mb-2 inline-flex items-center gap-1 text-sm text-faded no-underline hover:text-ink"
-	href={resolve('/o/[org]', params)}
->
-	<ChevronLeft class="size-4" />Links
+<a class="quiet-link mb-2" href={resolve('/o/[org]', params)}>
+	<ChevronLeft />Links
 </a>
 
 <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -60,6 +60,24 @@
 			value={shortUrl(page.url.origin, main.hostname, main.path)}
 			label={name}
 		/>
+		{#if data.org.canEdit}
+			<!-- Phones have no room for three buttons above the numbers, so they get a menu. -->
+			<span class="ml-auto flex sm:hidden">
+				<ActionMenu
+					label="Actions for {name}"
+					title={name}
+					actions={[
+						{ icon: Pencil, label: 'Edit', run: () => (editing = true) },
+						{
+							icon: archived ? ArchiveRestore : Archive,
+							label: archived ? 'Unarchive' : 'Archive',
+							run: () => archiving?.requestSubmit()
+						},
+						{ icon: Trash, label: 'Delete', danger: true, run: () => (deleting = true) }
+					]}
+				/>
+			</span>
+		{/if}
 	</div>
 	<div class="grid w-full gap-1.5 sm:order-last">
 		<p class="flex items-center gap-1.5 text-faded">
@@ -107,20 +125,21 @@
 		</div>
 	</div>
 	{#if data.org.canEdit}
-		<div class="flex flex-wrap gap-2.5">
+		<div class="actions max-sm:hidden">
 			<button class="button quiet" type="button" onclick={() => (editing = true)}>
 				<Pencil />Edit
 			</button>
 			<form
 				method="post"
 				action="?/{archived ? 'unarchive' : 'archive'}"
+				bind:this={archiving}
 				{@attach saving(archived ? 'Link unarchived' : 'Link archived')}
 			>
 				<button class="button quiet">
 					{#if archived}<ArchiveRestore />Unarchive{:else}<Archive />Archive{/if}
 				</button>
 			</form>
-			<ConfirmDialog title="Delete link" action="?/delete" done="Link deleted">
+			<ConfirmDialog title="Delete link" action="?/delete" done="Link deleted" bind:open={deleting}>
 				{#snippet trigger(props)}
 					<button {...props} class="button quiet"><Trash />Delete</button>
 				{/snippet}
@@ -138,7 +157,7 @@
 	{/if}
 </div>
 
-<div class="mt-5 sm:mt-7">
+<div class="apart">
 	<Analytics analytics={data.analytics} base={resolve('/o/[org]/links/[link]', params)}>
 		{#snippet heading()}<h2>Analytics</h2>{/snippet}
 	</Analytics>

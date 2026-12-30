@@ -177,11 +177,11 @@
 					required
 				/>
 			</div>
-			<small id="{id}-hint" class="text-faded">Use / for the domain itself</small>
+			<small id="{id}-hint" class="hint">Use / for the domain itself</small>
 		{/if}
 	</div>
 
-	<div class="grid gap-1.5" role="group" aria-labelledby="{id}-aliases">
+	<div class="grid gap-1" role="group" aria-labelledby="{id}-aliases">
 		<div class="flex items-center justify-between font-medium">
 			<span id="{id}-aliases">Aliases</span>
 			<button
@@ -270,7 +270,7 @@
 				Old links may break. Wherever <strong>{address}</strong> was already shared, it stops working
 				once you change it, unless you add it as an alias.
 			</AlertDialog.Description>
-			<div class="flex flex-wrap gap-2.5">
+			<div class="actions">
 				<AlertDialog.Cancel class="button quiet" type="button">Cancel</AlertDialog.Cancel>
 				<button
 					class="button"

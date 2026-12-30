@@ -102,7 +102,7 @@
 					required
 				/>
 				{#if !data.emailOn}
-					<small class="block text-faded">
+					<small class="hint block">
 						Until email is on, addresses aren't verified, so anyone who knows a domain can sign up
 						with it
 					</small>
@@ -111,11 +111,11 @@
 		{/if}
 		<Checkbox name="allowOrganizationCreation" bind:checked={allowCreation}>
 			Let everyone create organizations
-			<small class="block text-faded">When off, only administrators can</small>
+			<small class="hint block">When off, only administrators can</small>
 		</Checkbox>
 		<Checkbox name="showGravatars" bind:checked={showGravatars}>
 			Show profile pictures from Gravatar
-			<small class="block text-faded">
+			<small class="hint block">
 				When on, bub sends gravatar.com hashes of people's email addresses. Their browsers don't
 				contact it.
 			</small>
@@ -125,18 +125,18 @@
 	</form>
 
 	<form
-		class="form mt-8 max-w-xl"
+		class="form apart max-w-xl"
 		method="post"
 		action="?/icons"
 		{@attach saving('Site icons saved')}
 	>
 		<h2>Site icons</h2>
-		<div class="grid gap-1.5">
+		<div class="grid gap-1">
 			<label class="field">
 				Get icons from
 				<Select name="source" options={iconOptions} bind:value={siteIcons} />
 			</label>
-			<small class="text-faded">
+			<small class="hint">
 				People's browsers send the service the domains that links lead to and that clicks came from
 			</small>
 		</div>
@@ -147,18 +147,18 @@
 	</form>
 
 	<form
-		class="form mt-8 max-w-xl"
+		class="form apart max-w-xl"
 		method="post"
 		action="?/locations"
 		{@attach saving('Locations saved', () => (licenseKey = ''))}
 	>
 		<h2>Locations</h2>
-		<div class="grid gap-1.5">
+		<div class="grid gap-1">
 			<label class="field">
 				Find out where clicks come from with
 				<Select name="source" options={locationOptions} bind:value={locationSource} />
 			</label>
-			<small class="text-faded">
+			<small class="hint">
 				{#if locationSource === 'none'}
 					Analytics then don't show locations, and new clicks are counted without one
 				{:else}
@@ -188,7 +188,7 @@
 					autocomplete="off"
 					required={!data.locations.maxmindAccountId}
 				/>
-				<small class="block text-faded">
+				<small class="hint block">
 					Both are free with a
 					<a href="https://www.maxmind.com/en/geolite-free-ip-geolocation-data">GeoLite account</a>
 				</small>
@@ -217,7 +217,7 @@
 		<button class={['button', !locationsChanged && 'quiet']}>Save locations</button>
 	</form>
 
-	<section class="form mt-8 max-w-xl">
+	<section class="form apart max-w-xl">
 		<h2>Click history</h2>
 		<label class="field">
 			Keep clicks
@@ -247,7 +247,7 @@
 		{/if}
 	</section>
 
-	<section class="mt-8 grid gap-3">
+	<section class="section">
 		<h2>Email</h2>
 		{#if data.emailProvider}
 			<p>
@@ -267,13 +267,13 @@
 		{/if}
 	</section>
 
-	<section class="mt-8 grid gap-3">
+	<section class="section">
 		<h2>Administrators</h2>
-		<ul class="rows">
+		<ul class="rows wrapping">
 			{#each data.admins as admin (admin.id)}
 				<li>
 					<div class="grid min-w-0 wrap-anywhere">
-						<strong class="font-semibold">{admin.name}</strong>
+						<strong>{admin.name}</strong>
 						<span class="text-faded">{admin.email}</span>
 					</div>
 					{#if !admin.isSelf}

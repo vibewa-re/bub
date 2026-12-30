@@ -120,7 +120,7 @@
 	{/if}
 {/snippet}
 
-<div class="mb-3 flex flex-wrap items-center gap-2 sm:mb-5 sm:gap-2.5">
+<div class="title">
 	<div class="mr-auto min-w-0">{@render heading()}</div>
 	{#if analytics.clicked}
 		{#if filters.length > 0}
@@ -141,9 +141,7 @@
 </div>
 
 {#if !analytics.clicked}
-	<div
-		class="grid min-h-64 place-content-center justify-items-center gap-2 rounded-xl border border-line bg-field px-4 py-8 text-center"
-	>
+	<div class="empty-state min-h-64">
 		<MousePointerClick class="size-8 text-faded" />
 		<p class="text-lg font-semibold">No clicks yet</p>
 		<p class="text-faded">They show up here as soon as someone opens a short link.</p>
@@ -155,14 +153,14 @@
 				<li class="max-w-full">
 					<!-- eslint-disable svelte/no-navigation-without-resolve -- `base` is resolved -->
 					<a
-						class="tap inline-flex max-w-full items-center gap-2 rounded-full border border-line bg-muted px-3 py-1 text-sm no-underline hover:border-field-line"
+						class="pill"
 						href={addressWith({ [key]: null })}
 						aria-label="Stop filtering by {names[key]}: {label}"
 						data-sveltekit-reset="false"
 					>
 						<span class="flex-none text-faded">{names[key]}</span>
 						<span class="truncate">{label}</span>
-						<X class="size-4 flex-none text-faded" />
+						<X />
 					</a>
 					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				</li>
@@ -170,7 +168,7 @@
 		</ul>
 	{/if}
 
-	<section class="mb-3 rounded-xl border border-line bg-field p-3 sm:mb-4 sm:p-5">
+	<section class="box mb-3 sm:mb-4">
 		<h2 class="sr-only">Clicks</h2>
 		<dl class="mb-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:mb-6 sm:flex sm:flex-wrap sm:gap-x-12">
 			{@render stat('Clicks', count.format(analytics.total), changed)}

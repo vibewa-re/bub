@@ -39,7 +39,7 @@
 			<span class="min-w-0 flex-1 py-1 leading-snug wrap-anywhere">{message}</span>
 			{#if copy}<CopyButton value={copy} label={copy} />{/if}
 			<button
-				class="icon size-8"
+				class="icon small"
 				type="button"
 				aria-label="Dismiss"
 				onclick={() => {
@@ -47,7 +47,7 @@
 					dismiss(id);
 				}}
 			>
-				<X class="size-4" />
+				<X />
 			</button>
 		</div>
 	{/each}
@@ -63,8 +63,8 @@
 	@media (prefers-reduced-motion: no-preference) {
 		.toast {
 			transition:
-				translate 0.18s ease-out,
-				opacity 0.18s ease-out;
+				translate var(--motion),
+				opacity var(--motion);
 		}
 
 		@starting-style {

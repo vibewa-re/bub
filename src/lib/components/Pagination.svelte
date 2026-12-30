@@ -46,13 +46,13 @@
 				{#if page > 1}
 					<a class="page-link" href={to(page - 1)} rel="prev"><ChevronLeft />Previous</a>
 				{:else}
-					<span class="page-link opacity-40"><ChevronLeft />Previous</span>
+					<span class="page-link"><ChevronLeft />Previous</span>
 				{/if}
 				<span class="tabular-nums">Page {page} of {pages}</span>
 				{#if page < pages}
 					<a class="page-link" href={to(page + 1)} rel="next">Next<ChevronRight /></a>
 				{:else}
-					<span class="page-link opacity-40">Next<ChevronRight /></span>
+					<span class="page-link">Next<ChevronRight /></span>
 				{/if}
 			</nav>
 		{/if}

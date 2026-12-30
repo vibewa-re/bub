@@ -33,13 +33,7 @@
 
 <!-- Most icons are drawn for light browser tabs, so dark ones would vanish on black. -->
 {#if archived}
-	<span
-		class={[
-			'grid size-9 flex-none place-items-center rounded-lg border border-line bg-black text-faded',
-			!phones && 'max-sm:hidden'
-		]}
-		aria-hidden="true"
-	>
+	<span class={['tile', !phones && 'max-sm:hidden']} aria-hidden="true">
 		<Archive class="size-5" />
 	</span>
 	<span class="sr-only">Archived</span>
@@ -52,9 +46,7 @@
 				{...props}
 				class={[
 					'grid flex-none place-items-center data-[status=loaded]:bg-ink',
-					small
-						? 'size-4 rounded-sm text-faded'
-						: 'size-9 rounded-lg border border-line bg-black text-faded',
+					small ? 'size-4 rounded-sm text-faded' : 'tile',
 					!phones && 'max-sm:hidden'
 				]}
 				aria-hidden="true"

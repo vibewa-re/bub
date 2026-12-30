@@ -54,7 +54,7 @@
 	});
 </script>
 
-<section class="mt-8 grid max-w-xl gap-3">
+<section class="section max-w-xl">
 	<h2>Two-factor authentication</h2>
 	{#if on}
 		<p>
@@ -65,7 +65,7 @@
 				{recoveryCodesLeft === 1 ? 'recovery code' : 'recovery codes'} left.
 			</strong>
 		</p>
-		<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+		<div class="actions">
 			<button
 				class="button quiet"
 				onclick={() => start({ title: 'New recovery codes', action: '?/replaceRecoveryCodes' })}
@@ -121,7 +121,7 @@
 			<ul class="grid grid-cols-2 gap-x-6 gap-y-2 rounded-lg bg-muted p-4 font-mono">
 				{#each answer.recoveryCodes as code (code)}<li>{code}</li>{/each}
 			</ul>
-			<div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+			<div class="actions">
 				<CopyButton value={codes} label="recovery codes" />
 				<a
 					href="data:text/plain,{encodeURIComponent(`${codes}\n`)}"
@@ -140,7 +140,7 @@
 				alt="QR code for your authenticator app"
 				class="w-52 rounded-lg"
 			/>
-			<div class="grid gap-1.5">
+			<div class="grid gap-1">
 				<p>Or enter this key in the app:</p>
 				<CopyField value={answer.authenticator.key} label="key" />
 			</div>

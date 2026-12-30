@@ -61,7 +61,7 @@
 	>
 		{@render children()}
 		<p class="error" role="alert">{problem}</p>
-		<div class="flex flex-wrap gap-2.5">
+		<div class="actions">
 			<button class="button">Done</button>
 			{#if on}
 				<button

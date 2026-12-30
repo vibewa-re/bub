@@ -50,14 +50,14 @@
 			placeholder="https://example.com/over"
 			onchange={() => (expiredUrl = completeUrl(expiredUrl))}
 		/>
-		<small class="text-faded">
+		<small class="hint">
 			Optional. Where visitors go once the link has expired or is used up.
 		</small>
 	</label>
 {/snippet}
 
 <fieldset class="min-w-0">
-	<legend class="pb-1.5 font-medium">Options</legend>
+	<legend class="pb-1 font-medium">Options</legend>
 	<div class="flex flex-wrap gap-2">
 		<OptionDialog
 			icon={Lock}
@@ -84,7 +84,7 @@
 					/>
 					{#if password}
 						<button
-							class="icon absolute top-1/2 right-1.5 -translate-y-1/2 text-faded hover:text-ink"
+							class="icon quiet small absolute top-1/2 right-1 -translate-y-1/2"
 							type="button"
 							aria-label="Clear what was typed"
 							onclick={() => {
@@ -92,11 +92,11 @@
 								field?.focus();
 							}}
 						>
-							<X class="size-5" />
+							<X />
 						</button>
 					{/if}
 				</span>
-				<small class="text-faded">
+				<small class="hint">
 					{keepsPassword
 						? 'The link has a password. Type a new one to replace it.'
 						: 'Visitors have to enter it before the link opens.'}
@@ -132,7 +132,7 @@
 					/>
 					{maxUses === 1 ? 'use' : 'uses'}
 					{#if typeof initial.maxUses === 'number'}
-						<small class="text-faded">{initial.uses} so far</small>
+						<small class="hint">{initial.uses} so far</small>
 					{/if}
 				</span>
 			</label>

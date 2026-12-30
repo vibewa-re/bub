@@ -30,7 +30,7 @@
 <div class="title"><h1>{data.hostname}</h1></div>
 
 {#if data.setup}
-	<div class="mb-8">
+	<div class="mb-6 sm:mb-8">
 		<DomainSetup {...data.setup} verified={data.verified} message={form?.message} />
 	</div>
 {/if}
@@ -85,7 +85,7 @@
 	</form>
 {/if}
 
-<div class="mt-8">
+<div class="apart">
 	<ConfirmDialog title="Delete domain" action="?/delete" done="Domain deleted">
 		{#snippet trigger(props)}
 			<button {...props} class="text-button error">Delete domain</button>
