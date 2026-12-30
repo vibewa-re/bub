@@ -57,7 +57,7 @@
 	<div class="flex justify-between gap-4 pb-1.5 text-sm text-faded">
 		<span>{noun}</span><span>Clicks</span>
 	</div>
-	<ul class="grid gap-1">
+	<ul class="grid grid-cols-1 gap-1">
 		{#each rows as row (row.value)}
 			<li>
 				<!-- eslint-disable svelte/no-navigation-without-resolve -- comes from a resolved address -->
@@ -77,8 +77,13 @@
 					{#if hasIcon(key)}
 						<ClickIcon of={key} {row} />
 					{/if}
-					<span class={['relative min-w-0 flex-1 truncate', row.removed && 'text-faded']}>
-						{row.label}{row.removed ? ' (removed)' : ''}
+					<span class={['relative grid min-w-0 flex-1 grid-cols-1', row.removed && 'text-faded']}>
+						<span class="truncate">
+							{row.place?.name ?? row.label}{row.removed ? ' (removed)' : ''}
+						</span>
+						{#if row.place}
+							<span class="truncate text-sm leading-tight text-faded">{row.place.within}</span>
+						{/if}
 					</span>
 					<span class="relative font-semibold tabular-nums">{count.format(row.clicks)}</span>
 					<span class="relative w-9 text-right text-sm text-faded tabular-nums">

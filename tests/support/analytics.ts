@@ -21,10 +21,10 @@ export function tableOf(body: string, noun: string): string[] {
 		.split(/<li[ >]/)
 		.slice(1)
 		.map((row) => {
-			const [name, clicks] = [
-				...row.matchAll(/<span class="relative (?:min-w-0|font-semibold)[^>]*>(.*?)<\/span>/gs)
-			].map(([, cell]) => text(cell));
-			return `${name}: ${clicks}`;
+			// A place is on two lines, the second one with what it is in.
+			const names = [...row.matchAll(/<span class="truncate[^>]*>(.*?)<\/span>/gs)];
+			const clicks = /<span class="relative font-semibold[^>]*>(.*?)<\/span>/s.exec(row)?.[1] ?? '';
+			return `${names.map(([, name]) => text(name)).join(' / ')}: ${text(clicks)}`;
 		});
 }
 
