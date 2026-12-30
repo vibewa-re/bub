@@ -20,6 +20,7 @@
 		"db:studio": "drizzle-kit studio",
 		"auth:schema": "auth generate --config src/lib/server/auth.ts --output src/lib/server/db/auth.schema.ts --yes",
 		"test": "vitest run",
+		"openapi": "node src/lib/api/print.ts",
 		"reset-password": "node --env-file=.env src/commands/reset-password.ts",
 		"disable-two-factor": "node --env-file=.env src/commands/disable-two-factor.ts"
 	},

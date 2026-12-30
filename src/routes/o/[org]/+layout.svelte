@@ -2,6 +2,7 @@
 	import ChartLine from '@lucide/svelte/icons/chart-line';
 	import Folder from '@lucide/svelte/icons/folder';
 	import Globe from '@lucide/svelte/icons/globe';
+	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Link from '@lucide/svelte/icons/link';
 	import Settings from '@lucide/svelte/icons/settings';
 	import Tag from '@lucide/svelte/icons/tag';
@@ -55,6 +56,16 @@
 		>
 			<Globe />Domains
 		</a>
+		<h2 class="nav-heading">Organization</h2>
+		{#if data.org.canAdmin}
+			<a
+				class="nav-link"
+				href={resolve('/o/[org]/settings', { org })}
+				aria-current={current('settings')}
+			>
+				<Settings />General
+			</a>
+		{/if}
 		<a
 			class="nav-link"
 			href={resolve('/o/[org]/members', { org })}
@@ -65,10 +76,10 @@
 		{#if data.org.canAdmin}
 			<a
 				class="nav-link"
-				href={resolve('/o/[org]/settings', { org })}
-				aria-current={current('settings')}
+				href={resolve('/o/[org]/api-keys', { org })}
+				aria-current={current('api-keys')}
 			>
-				<Settings />Settings
+				<KeyRound />API keys
 			</a>
 		{/if}
 	{/snippet}

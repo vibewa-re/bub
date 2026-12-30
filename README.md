@@ -219,6 +219,25 @@ Archiving a link turns it off until someone unarchives it. It keeps its settings
 
 Otherwise, while a link doesn't work, its address answers like one without a link, with the page chosen for the domain.
 
+## API
+
+Programs can create, change and delete links, folders and tags, add, verify and delete domains, and read the analytics. The API is at `/api/v1` of your bub, such as `https://bub.example.com/api/v1`.
+
+An admin creates keys on the API keys page of an organization. A key belongs to the organization and not to whoever created it, so it goes on working when that person leaves. The page shows who created each key and when. bub shows the key itself once and stores only a hash.
+
+A key can do everything, or only what you choose for it: reading or also changing links, folders, tags and domains, and reading the analytics. In the API these are scopes such as `links:read` and `links:write`, where writing includes reading. A request beyond them is refused with `403`. Send it with every request:
+
+```sh
+curl https://bub.example.com/api/v1/links \
+  -H "Authorization: Bearer bub_…" \
+  -H "Content-Type: application/json" \
+  -d '{"domainId": "…", "destination": "https://example.com/menu"}'
+```
+
+`GET /api/v1/domains` lists the ids of the domains. Without a `path`, the link gets a random one. Links created with a key have no creator.
+
+Everything the API takes and answers is described at `/api/v1/openapi.json`, as [OpenAPI](https://www.openapis.org) 3.1, which tools turn into documentation or into a client for your language. It needs no key. Addresses under `/api/v1` keep working as described there: later versions of bub only add operations, optional parameters and fields. Requests with a field that bub doesn't know are refused, so a typo never goes unnoticed.
+
 ## Email
 
 Email is optional and set up by an administrator under Instance settings, through an SMTP server, [Resend](https://resend.com) or Amazon SES. New settings take effect once the administrator enters a code that was sent through them. The credentials are stored encrypted with `BETTER_AUTH_SECRET`, so changing that secret means setting email up again. Sending through Amazon SES hasn't been tried with a real AWS account yet, so please [report](https://github.com/vibewa-re/bub/issues) any problems with it.
@@ -287,6 +306,8 @@ npm run dev
 The SQLite database is created and migrated when the server starts.
 
 Short links are served by the same process: any request whose host isn't the one in `ORIGIN` is looked up as a link. To try it locally, add the domain `go.localhost` and open `http://go.localhost:5173/your-path`.
+
+The API is defined in `src/lib/api/operations.ts`. The server answers requests by that list and the OpenAPI description is worked out from it, so an operation added there is documented and checked without anything else to update. `npm run openapi > openapi.json` writes the description to a file without starting bub.
 
 After changing the Better Auth config or the database schema:
 

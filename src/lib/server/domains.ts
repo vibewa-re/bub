@@ -1,7 +1,12 @@
+import { ORIGIN } from '$app/env/private';
+import { isIP } from 'node:net';
 import { and, asc, eq, isNotNull, isNull, ne } from 'drizzle-orm';
+import { forgetLinks } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
-import { domain, linkPath } from '#lib/server/db/schema.ts';
+import { domain, link, linkPath } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
+import { parseHostname } from '#lib/server/hostname.ts';
+import { checkOwnership, isLocal } from '#lib/server/ownership.ts';
 
 /** Matches the domains of an organization that links can be on: verified ones, except mirrors. */
 export const canHoldLinks = (organizationId: string) =>
@@ -66,4 +71,79 @@ export function readMirror(data: FormData): string | null | undefined {
 	if (!data.has('mirror')) return undefined;
 	const id = text(data, 'mirror');
 	return id === 'none' ? null : id;
+}
+
+/** What went wrong, and whether because something else is in the way and not the input itself. */
+type Problem = { message: string; conflict?: true };
+
+/**
+ * Adds a domain to an organization, which still has to prove that it owns it, and returns its id
+ * or why it can't be added.
+ */
+export function addDomain(
+	organizationId: string,
+	input: string,
+	mirrorOf: string | null
+): { id: string } | Problem {
+	const hostname = parseHostname(input);
+	// An IP address has no DNS of its own, so nobody could prove that it's theirs.
+	if (!hostname || isIP(hostname)) return { message: 'Enter a domain such as go.example.com.' };
+	if (hostname === new URL(ORIGIN).hostname) return { message: 'bub itself runs on that domain.' };
+
+	const taken = db
+		.select({ organizationId: domain.organizationId })
+		.from(domain)
+		.where(and(eq(domain.hostname, hostname), isNotNull(domain.verifiedAt)))
+		.get();
+	if (taken && taken.organizationId !== organizationId) {
+		return { message: 'That domain is already in use.', conflict: true };
+	}
+
+	const problem = mirrorOf && checkMirror(organizationId, mirrorOf);
+	if (problem) return { message: problem };
+
+	const added = db
+		.insert(domain)
+		.values({
+			organizationId,
+			hostname,
+			mirrorOf,
+			verifiedAt: isLocal(hostname) ? new Date() : null
+		})
+		.onConflictDoNothing()
+		.returning({ id: domain.id })
+		.get();
+	return added ?? { message: 'You already added that domain.', conflict: true };
+}
+
+/** Looks for the record that proves a claim to a domain. Returns what is in the way, if anything. */
+export async function verifyDomain(claim: {
+	id: string;
+	hostname: string;
+	verifiedAt: Date | null;
+}): Promise<Problem | null> {
+	if (claim.verifiedAt) return null;
+
+	const problem = await checkOwnership(claim);
+	if (problem) return { message: problem };
+
+	const taken = db
+		.select({ id: domain.id })
+		.from(domain)
+		.where(and(eq(domain.hostname, claim.hostname), isNotNull(domain.verifiedAt)))
+		.get();
+	if (taken && taken.id !== claim.id) {
+		return { message: 'Another organization here already uses this domain.', conflict: true };
+	}
+	db.update(domain).set({ verifiedAt: new Date() }).where(eq(domain.id, claim.id)).run();
+	return null;
+}
+
+/** Deletes a domain with its links, their clicks and the aliases on it. */
+export function deleteDomain(domainId: string): void {
+	db.transaction((tx) => {
+		const links = tx.select({ id: link.id }).from(link).where(eq(link.domainId, domainId)).all();
+		forgetLinks(links.map(({ id }) => id));
+		tx.delete(domain).where(eq(domain.id, domainId)).run();
+	});
 }
