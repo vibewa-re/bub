@@ -344,6 +344,33 @@ test('Cloudflare for SaaS registers verified domains and removes deleted ones', 
 				.pluck()
 				.get('go.off.example')
 		).toBeNull();
+
+		// Deleting a domain while its Cloudflare registration is in flight cleans up the orphan.
+		expect(
+			await admin.submit('/admin?/cloudflareSaas', {
+				zoneId: 'zone123',
+				apiToken: 'cf-secret',
+				cnameTarget: ''
+			})
+		).toMatchObject({ status: 200 });
+		await instance.setCloudflareCreateDelay(400);
+		const racing = await admin.submit('/o/offorg/domains', { hostname: 'go.race.example' });
+		const racingPage = racing.location!;
+		await instance.publish('_bub.go.race.example', [[`bub-verify=${racingPage.split('/').pop()}`]]);
+		const verifying = admin.submit(`${racingPage}?/verify`);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(await admin.submit(`${racingPage}?/delete`)).toMatchObject({ status: 303 });
+		// Non-JS submit re-renders the domain page after fail(400), which is now 404.
+		expect(await verifying).toMatchObject({ status: 404 });
+		// Only the earlier verified domain (`go.off.example`) remains registered; `go.race.example` was cleaned up.
+		expect((await instance.cloudflareState()).zones.zone123).toEqual({
+			'zone123-cf-1': 'go.off.example'
+		});
+		expect((await instance.cloudflareState()).log.slice(-2)).toEqual([
+			'POST zone123 go.race.example',
+			'DELETE zone123 zone123-cf-2'
+		]);
+		await instance.setCloudflareCreateDelay(0);
 	} finally {
 		await instance.stop();
 	}

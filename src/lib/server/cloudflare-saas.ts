@@ -89,7 +89,7 @@ export async function checkCloudflareSaasConfig({
 export async function registerCustomHostname(
 	hostname: string,
 	explicitConfig?: CloudflareSaasConfig
-): Promise<{ id: string | null; error?: string }> {
+): Promise<{ id: string | null; config?: CloudflareSaasConfig; error?: string }> {
 	let config: CloudflareSaasConfig | null;
 	if (explicitConfig) {
 		config = explicitConfig;
@@ -112,7 +112,7 @@ export async function registerCustomHostname(
 			body: { hostname, ssl: { method: 'http', type: 'dv' } }
 		});
 		if (status >= 200 && status < 300 && data?.success && data.result?.id) {
-			return { id: data.result.id };
+			return { id: data.result.id, config };
 		}
 
 		// Already registered on this zone (e.g. re-added after an earlier error): look up its id.
@@ -123,7 +123,7 @@ export async function registerCustomHostname(
 				config.apiToken
 			);
 			const existingId = lookup.data?.result?.[0]?.id;
-			if (existingId) return { id: existingId };
+			if (existingId) return { id: existingId, config };
 		}
 
 		const detail = errorDetail(data);

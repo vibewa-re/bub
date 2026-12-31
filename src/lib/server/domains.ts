@@ -2,7 +2,12 @@ import { ORIGIN } from '$app/env/private';
 import { isIP } from 'node:net';
 import { and, asc, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import { forgetLinks } from '#lib/server/click-store.ts';
-import { registerCustomHostname, removeCustomHostnames } from '#lib/server/cloudflare-saas.ts';
+import {
+	getCloudflareSaasConfig,
+	registerCustomHostname,
+	removeCustomHostnames,
+	removeCustomHostnamesWithConfig
+} from '#lib/server/cloudflare-saas.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, link, linkPath } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
@@ -139,20 +144,55 @@ export async function verifyDomain(claim: {
 	}
 
 	let cloudflareHostnameId = claim.cloudflareHostnameId ?? null;
+	let registered: Awaited<ReturnType<typeof registerCustomHostname>> | null = null;
 	if (!isLocal(claim.hostname) && !cloudflareHostnameId) {
-		const registered = await registerCustomHostname(claim.hostname);
+		registered = await registerCustomHostname(claim.hostname);
 		if (registered.error) return { message: registered.error };
-		cloudflareHostnameId = registered.id;
+		if (registered.id && registered.config) {
+			const active = await getCloudflareSaasConfig();
+			if (active?.zoneId === registered.config.zoneId) {
+				cloudflareHostnameId = registered.id;
+			} else {
+				await removeCustomHostnamesWithConfig(registered.config, [registered.id]);
+				registered = null;
+			}
+		}
 	}
 
+	const cleanupOrphan = async () => {
+		if (!registered?.id || !registered.config) return;
+		const stillReferenced = db
+			.select({ id: domain.id })
+			.from(domain)
+			.where(eq(domain.cloudflareHostnameId, registered.id))
+			.get();
+		if (!stillReferenced) {
+			await removeCustomHostnamesWithConfig(registered.config, [registered.id]);
+		}
+	};
+
 	if (!claim.verifiedAt || cloudflareHostnameId !== (claim.cloudflareHostnameId ?? null)) {
-		db.update(domain)
-			.set({
-				verifiedAt: claim.verifiedAt ?? new Date(),
-				...(cloudflareHostnameId && { cloudflareHostnameId })
-			})
-			.where(eq(domain.id, claim.id))
-			.run();
+		let changes: number;
+		try {
+			({ changes } = db
+				.update(domain)
+				.set({
+					verifiedAt: claim.verifiedAt ?? new Date(),
+					...(cloudflareHostnameId && { cloudflareHostnameId })
+				})
+				.where(eq(domain.id, claim.id))
+				.run());
+		} catch (cause) {
+			await cleanupOrphan();
+			if ((cause as { code?: string }).code === 'SQLITE_CONSTRAINT_UNIQUE') {
+				return { message: 'Another organization here already uses this domain.', conflict: true };
+			}
+			throw cause;
+		}
+		if (changes === 0) {
+			await cleanupOrphan();
+			return { message: 'This domain was deleted.' };
+		}
 	}
 	return null;
 }

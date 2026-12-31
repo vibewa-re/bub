@@ -211,6 +211,13 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 			return JSON.parse(await readFile(cloudflareFile, 'utf8')) as CloudflareState;
 		},
 
+		/** Sets a delay (ms) on mock Cloudflare POST /custom_hostnames calls. */
+		async setCloudflareCreateDelay(ms: number) {
+			const current = JSON.parse(await readFile(cloudflareFile, 'utf8')) as CloudflareState;
+			current.createDelayMs = ms;
+			await writeFile(cloudflareFile, JSON.stringify(current));
+		},
+
 		/** Opens an address on a short domain. Uses `node:http` because fetch controls the Host header. */
 		async open(
 			host: string,

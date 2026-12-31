@@ -17,6 +17,8 @@ export type CloudflareState = {
 	probes: Record<string, CloudflareProbe>;
 	/** Optional error status to return on the next POST /custom_hostnames. */
 	failCreate?: { status: number; code?: number; message: string } | null;
+	/** Optional delay in milliseconds before answering POST /custom_hostnames. */
+	createDelayMs?: number;
 };
 
 const VALID_ZONES: Record<string, { token: string; fallbackOrigin: string }> = {
@@ -36,7 +38,7 @@ const json = (status: number, body: unknown) =>
 		headers: { 'content-type': 'application/json' }
 	});
 
-function handleApi(url: URL, init?: RequestInit): Response {
+async function handleApi(url: URL, init?: RequestInit): Promise<Response> {
 	const match = /^\/client\/v4\/zones\/([^/]+)\/custom_hostnames(.*)$/.exec(url.pathname);
 	if (!match) {
 		return json(404, { success: false, errors: [{ code: 7003, message: 'Zone not found' }] });
@@ -68,26 +70,31 @@ function handleApi(url: URL, init?: RequestInit): Response {
 	const hostnames = (state.zones[zoneId] ??= {});
 
 	if (rest === '' && method === 'POST') {
+		if (state.createDelayMs) {
+			await new Promise((resolve) => setTimeout(resolve, state.createDelayMs));
+		}
+		const fresh = read();
+		const freshHostnames = (fresh.zones[zoneId] ??= {});
 		const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as {
 			hostname?: string;
 		};
 		const hostname = body.hostname ?? '';
-		if (state.failCreate) {
-			const { status, code = 1000, message } = state.failCreate;
-			state.failCreate = null;
-			write(state);
+		if (fresh.failCreate) {
+			const { status, code = 1000, message } = fresh.failCreate;
+			fresh.failCreate = null;
+			write(fresh);
 			return json(status, { success: false, errors: [{ code, message }] });
 		}
-		if (Object.values(hostnames).includes(hostname)) {
+		if (Object.values(freshHostnames).includes(hostname)) {
 			return json(409, {
 				success: false,
 				errors: [{ code: 1406, message: 'Duplicate custom hostname found' }]
 			});
 		}
-		const id = `${zoneId}-cf-${Object.keys(hostnames).length + 1}`;
-		hostnames[id] = hostname;
-		state.log.push(`POST ${zoneId} ${hostname}`);
-		write(state);
+		const id = `${zoneId}-cf-${Object.keys(freshHostnames).length + 1}`;
+		freshHostnames[id] = hostname;
+		fresh.log.push(`POST ${zoneId} ${hostname}`);
+		write(fresh);
 		return json(201, { success: true, errors: [], result: { id, hostname } });
 	}
 
@@ -117,7 +124,7 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => {
 	const url = new URL(input instanceof Request ? input.url : input);
 	if (url.hostname !== 'api.cloudflare.com') return realFetch(input, init);
-	return Promise.resolve(handleApi(url, init));
+	return handleApi(url, init);
 };
 
 // Local HTTP server that returns simulated Cloudflare error pages for probe tests.

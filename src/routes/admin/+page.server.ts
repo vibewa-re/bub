@@ -213,11 +213,26 @@ export const actions: Actions = {
 		await Promise.all(
 			unregistered.map(async (entry) => {
 				const registered = await registerCustomHostname(entry.hostname, nextConfig);
-				if (registered.id) {
-					db.update(domain)
+				if (!registered.id) return;
+				const active = await getCloudflareSaasConfig();
+				let saved = false;
+				if (active?.zoneId === nextConfig.zoneId) {
+					const { changes } = db
+						.update(domain)
 						.set({ cloudflareHostnameId: registered.id })
 						.where(eq(domain.id, entry.id))
 						.run();
+					saved = changes > 0;
+				}
+				if (!saved) {
+					const stillReferenced = db
+						.select({ id: domain.id })
+						.from(domain)
+						.where(eq(domain.cloudflareHostnameId, registered.id))
+						.get();
+					if (!stillReferenced) {
+						await removeCustomHostnamesWithConfig(nextConfig, [registered.id]);
+					}
 				}
 			})
 		);
