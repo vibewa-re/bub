@@ -1,18 +1,25 @@
 <script lang="ts">
+	import Download from '@lucide/svelte/icons/download';
 	import KeyRound from '@lucide/svelte/icons/key-round';
+	import Trash from '@lucide/svelte/icons/trash';
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import ActionMenu from '#lib/components/ActionMenu.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import CopyField from '#lib/components/CopyField.svelte';
+	import Drawer from '#lib/components/Drawer.svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import RadioGroup from '#lib/components/RadioGroup.svelte';
+	import ShareXForm from '#lib/components/ShareXForm.svelte';
 	import {
+		allows,
 		API_BASE,
 		describeScopes,
 		levelLabels,
 		MAX_KEY_NAME_LENGTH,
-		scopeAreas
+		scopeAreas,
+		type Scope
 	} from '#lib/api/keys.ts';
 	import type { PageProps } from './$types';
 
@@ -36,6 +43,19 @@
 
 	let revoked = $state({ id: '', name: '' });
 	let revoking = $state(false);
+
+	/** The key to make a config for ShareX with. Without the key itself, the dialog asks for it. */
+	let configured = $state<{ key: string | null; prefix: string }>({ key: null, prefix: '' });
+	let configuring = $state(false);
+
+	/** Whether ShareX could create links with a key. */
+	const canShorten = (scopes: Scope[] | null) =>
+		data.domains.length > 0 && allows(scopes, 'links:write');
+
+	function configure(key: string | null, prefix: string) {
+		configured = { key, prefix };
+		configuring = true;
+	}
 </script>
 
 <svelte:head>
@@ -107,9 +127,16 @@
 
 <!-- On the page and not in a dialog, so that it is also there without JavaScript. -->
 {#if form?.key}
-	<div class="mb-6 grid max-w-2xl gap-3 rounded-xl border border-line bg-field p-4" role="status">
-		<p><strong>Copy your new key now.</strong> bub won't show it again.</p>
-		<CopyField value={form.key} label="API key" />
+	<div class="mb-6 grid max-w-2xl gap-3 rounded-xl border border-line bg-field p-4">
+		<div class="grid gap-3" role="status">
+			<p><strong>Copy your new key now.</strong> bub won't show it again.</p>
+			<CopyField value={form.key} label="API key" />
+		</div>
+		{#if canShorten(form.scopes)}
+			<button class="button quiet" onclick={() => configure(form.key, form.key)}>
+				<Download />Use it with ShareX
+			</button>
+		{/if}
 	</div>
 {/if}
 
@@ -133,15 +160,30 @@
 						{key.lastUsedAt ? `last used on ${day.format(key.lastUsedAt)}` : 'never used'}
 					</span>
 				</div>
-				<button
-					class="text-button error"
-					onclick={() => {
-						revoked = key;
-						revoking = true;
-					}}
-				>
-					Revoke
-				</button>
+				<ActionMenu
+					label="Actions for {key.name}"
+					title={key.name}
+					actions={[
+						...(canShorten(key.scopes)
+							? [
+									{
+										icon: Download,
+										label: 'Export ShareX config',
+										run: () => configure(null, key.prefix)
+									}
+								]
+							: []),
+						{
+							icon: Trash,
+							label: 'Revoke',
+							danger: true,
+							run: () => {
+								revoked = key;
+								revoking = true;
+							}
+						}
+					]}
+				/>
 			</li>
 		{/each}
 	</ul>
@@ -159,3 +201,13 @@
 >
 	Programs that use <strong>{revoked.name}</strong> stop working immediately. This can't be undone.
 </ConfirmDialog>
+
+<Drawer title="Use it with ShareX" bind:open={configuring}>
+	<ShareXForm
+		{...configured}
+		domains={data.domains}
+		folders={data.folders}
+		tags={data.tags}
+		ondone={() => (configuring = false)}
+	/>
+</Drawer>
