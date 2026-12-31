@@ -1,5 +1,7 @@
 @import 'tailwindcss' source('.');
 @import '@fontsource-variable/gabarito';
+@import '@fontsource/dm-mono/400.css';
+@import '@fontsource/dm-mono/500.css';
 
 /* The link to the page that is open. */
 @custom-variant current (&[aria-current]);
@@ -100,6 +102,7 @@
 	--color-muted: #1d1d23;
 
 	--font-sans: 'Gabarito Variable', system-ui, sans-serif;
+	--font-mono: 'DM Mono', ui-monospace, monospace;
 
 	/* From this width on, the sidebar is always visible. */
 	--breakpoint-nav: 60rem;

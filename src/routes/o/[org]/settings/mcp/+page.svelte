@@ -290,7 +290,7 @@
 		{#each data.tools as { name, summary, scope } (name)}
 			<li>
 				<div class="grid min-w-0 leading-snug wrap-anywhere">
-					<code class="font-semibold">{name}</code>
+					<code class="font-medium">{name}</code>
 					<span class="text-sm">{summary}</span>
 				</div>
 				{#if !allows(reach, scope)}
