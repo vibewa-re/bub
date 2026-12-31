@@ -661,6 +661,11 @@ describe('the MCP server', () => {
 		const listed = await call(access_token, 'list_links', { search: 'mcp-menu', limit: 5 });
 		expect(JSON.parse(listed.text).data.map(({ id }: any) => id)).toEqual([link.id]);
 		expect((await call(access_token, 'get_analytics', { linkId: link.id })).isError).toBe(false);
+		const today = new Date().toISOString().slice(0, 10);
+		const days = { from: today, to: today };
+		const counted = await call(access_token, 'get_analytics', days);
+		expect(JSON.parse(counted.text)).toMatchObject({ period: 'custom', ...days });
+		expect((await call(access_token, 'get_analytics', { from: today })).isError).toBe(true);
 
 		// What is wrong goes to the model, which can do something about it.
 		const taken = await call(access_token, 'create_link', {

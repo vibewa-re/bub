@@ -417,6 +417,8 @@ export const handlers: Handlers = {
 		// The pages ask the same way, with what their address says.
 		const asked = new URLSearchParams();
 		if (query.period) asked.set('period', query.period);
+		if (query.from) asked.set('from', query.from);
+		if (query.to) asked.set('to', query.to);
 		if (query.linkId) asked.set('link', query.linkId);
 		if (query.domain) asked.set('domain', query.domain);
 		for (const key of dimensionKeys) {
@@ -425,12 +427,21 @@ export const handlers: Handlers = {
 		}
 
 		const counted = await analyticsOf(holder.organization.id, asked);
+		// The pages show the usual period instead, but a program should know.
+		if (query.from && counted.period !== 'custom') {
+			throw new ApiError(
+				'invalid_request',
+				'These days are yet to come, or their clicks are deleted already.'
+			);
+		}
 		const rowsOf = ({ rows, more }: (typeof counted.tables)['source']) => ({
 			rows: rows.map(({ value, clicks }) => ({ value, clicks })),
 			more
 		});
 		return {
-			period: counted.period as NonNullable<typeof query.period>,
+			period: counted.period as NonNullable<typeof query.period> | 'custom',
+			from: counted.days.from,
+			to: counted.days.to,
 			unit: counted.unit,
 			total: counted.total,
 			change: counted.change,

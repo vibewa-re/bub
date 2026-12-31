@@ -521,6 +521,28 @@
 		@apply grid h-9 w-full cursor-pointer place-items-center rounded-lg tabular-nums hover:bg-white/10 data-today:font-bold data-today:text-blue-soft data-selected:bg-blue-bright data-selected:text-white data-outside-month:pointer-events-none data-outside-month:opacity-40;
 	}
 
+	/* One that can be in the middle of several chosen ones, which then look like a single bar. */
+	.day.in-range {
+		@apply data-disabled:pointer-events-none data-disabled:opacity-40 data-highlighted:bg-white/10 data-outside-month:invisible data-range-middle:rounded-none data-range-middle:bg-blue-bright/30 data-selection-start:bg-blue-bright;
+
+		&[data-highlighted]:not([data-selected]) {
+			@apply rounded-none;
+		}
+
+		/* Also today, which has a colour of its own otherwise. */
+		&[data-selected] {
+			@apply text-white;
+		}
+
+		&[data-range-start]:not([data-range-end]) {
+			@apply rounded-r-none;
+		}
+
+		&[data-range-end]:not([data-range-start]) {
+			@apply rounded-l-none;
+		}
+	}
+
 	.choice {
 		@apply flex cursor-pointer items-start gap-2.5 py-1 pointer-coarse:py-2;
 	}

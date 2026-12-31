@@ -52,7 +52,8 @@ const tools = new Map<string, Tool>(
 				// What comes in an address is text there. Here it can be anything that reads the same.
 				unrepresentable: 'any',
 				override: ({ jsonSchema }) => {
-					if (jsonSchema.format === 'date-time') delete jsonSchema.pattern;
+					if (jsonSchema.format === 'date-time' || jsonSchema.format === 'date')
+						delete jsonSchema.pattern;
 					if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) delete jsonSchema.maximum;
 				}
 			}

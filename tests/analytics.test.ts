@@ -327,6 +327,9 @@ describe('the analytics of an organization', () => {
 			{ at: ago(200) },
 			{ at: ago(400) }
 		]);
+		const few = chartOf(await get(`${org.page}?period=6h`));
+		expect(few).toMatchObject({ unit: 'hour', clicks: [0, 0, 0, 0, 0, 1] });
+
 		const hours = chartOf(await get(`${org.page}?period=24h`));
 		expect(hours).toMatchObject({ unit: 'hour', highest: 1 });
 		expect(hours.clicks).toHaveLength(24);
@@ -349,6 +352,55 @@ describe('the analytics of an organization', () => {
 		const usual = chartOf(await get(org.page));
 		expect(usual.clicks).toHaveLength(30);
 		expect(chartOf(await get(`${org.page}?period=nonsense`))).toEqual(usual);
+	});
+
+	test('can be of chosen days', async () => {
+		const org = await addOrganization();
+		const link = await addLink(org);
+		bub.addClicks(link, [
+			{ at: ago(0) },
+			{ at: ago(3) },
+			{ at: ago(4) },
+			{ at: ago(4) },
+			{ at: ago(5) },
+			{ at: ago(6) },
+			{ at: ago(200) }
+		]);
+		const day = (days: number) => new Date(ago(days)).toISOString().slice(0, 10);
+		const of = (from: string, to: string) => get(`${org.page}?from=${from}&to=${to}`);
+
+		// Both the first and the last day count, and the two days before are what they compare to.
+		const two = await of(day(4), day(3));
+		expect(chartOf(two)).toMatchObject({ unit: 'day', clicks: [2, 1] });
+		expect(two).toMatch(/title="Compared to the same time before".*?Up<\/span>.*?50%/s);
+
+		const one = chartOf(await of(day(4), day(4)));
+		expect(one.unit).toBe('hour');
+		expect(one.clicks).toHaveLength(24);
+		expect(one.clicks.reduce((sum, clicks) => sum + clicks)).toBe(2);
+
+		// Half a year is per week, from Monday on, and counts nothing from before the first day.
+		const weeks = chartOf(await of('2026-01-07', '2026-07-05'));
+		expect(weeks).toMatchObject({ unit: 'week', first: 'Jan 5', last: 'Jun 29' });
+		expect(weeks.clicks).toHaveLength(26);
+		expect(chartOf(await of(day(92), day(0))).unit).toBe('week');
+		expect(chartOf(await of(day(91), day(0))).unit).toBe('day');
+		const long = chartOf(await of(day(201), day(0)));
+		expect(long.clicks.reduce((sum, clicks) => sum + clicks)).toBe(7);
+		expect(chartOf(await of(day(400), day(0))).unit).toBe('month');
+		// Days that are yet to come are left out.
+		expect(chartOf(await of(day(3), '9999-12-31')).clicks).toEqual([1, 0, 0, 1]);
+
+		const usual = chartOf(await get(org.page));
+		for (const [from, to] of [
+			[day(3), day(4)],
+			['9999-01-01', '9999-01-02'],
+			['2026-02-31', day(0)],
+			['nonsense', day(0)],
+			[day(3), '']
+		]) {
+			expect(chartOf(await of(from, to)), `from ${from} to ${to}`).toEqual(usual);
+		}
 	});
 
 	test('list no more than a hundred sources, and say so', async () => {

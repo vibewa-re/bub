@@ -86,6 +86,10 @@ test('a limit deletes older clicks, with everything known about them', async () 
 	expect(statOf(body, 'Clicks')).toBe('2');
 	expect(body).not.toContain('All time');
 	expect(chartOf(body).clicks).toHaveLength(30);
+
+	// Neither do days that someone chose.
+	const chosen = await admin.get(`/o/market/links/${link}?from=2000-01-01&to=9999-12-31`);
+	expect(chartOf(chosen.body).clicks).toHaveLength(30);
 });
 
 test('a limit applies to any number of clicks', async () => {

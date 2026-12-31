@@ -78,7 +78,8 @@ function convert(schema: z.ZodType, named: Record<string, Json>): Json {
 		io: 'input',
 		override: ({ jsonSchema }) => {
 			// A page of pattern that says what the format already does.
-			if (jsonSchema.format === 'date-time') delete jsonSchema.pattern;
+			if (jsonSchema.format === 'date-time' || jsonSchema.format === 'date')
+				delete jsonSchema.pattern;
 			if (jsonSchema.maximum === Number.MAX_SAFE_INTEGER) delete jsonSchema.maximum;
 		}
 	});

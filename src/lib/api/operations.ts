@@ -17,6 +17,8 @@ const id = z.string().min(1).max(64);
 const moment = z.iso.datetime();
 /** A moment in a request, in any time zone. */
 const typedMoment = z.iso.datetime({ offset: true });
+/** A day in UTC, such as `2026-01-31`. */
+const day = z.iso.date();
 const count = z.number().int().min(0);
 
 export const errorCodes = [
@@ -176,12 +178,22 @@ const breakdown = z.object({
 	more: z.boolean().describe('Whether there are more values than these.')
 });
 
-const periods = ['24h', '7d', '30d', '12mo', 'all'] as const;
+const periods = ['6h', '24h', '7d', '30d', '12mo', 'all'] as const;
 
 const Analytics = z
 	.object({
-		period: z.enum(periods).describe('The one that was counted.'),
-		unit: z.enum(['hour', 'day', 'month']).describe('How long each of the points is.'),
+		period: z
+			.enum([...periods, 'custom'])
+			.describe('The one that was counted, which is `custom` for days from the request.'),
+		from: day.describe('The first day that was counted.'),
+		to: day.describe('The last day that was counted, up to now if that is today.'),
+		unit: z
+			.enum(['hour', 'day', 'week', 'month'])
+			.describe(
+				'How long each of the points is, which follows from the period. A week starts on Monday, ' +
+					'and only days from the request are ever counted by the week. The first and the last ' +
+					'point can cover less than that, because only what is in the period counts.'
+			),
 		total: count.describe("People's clicks in the period."),
 		change: z
 			.number()
@@ -471,24 +483,43 @@ export const operations = {
 		group: 'Analytics',
 		summary: 'Count the clicks',
 		description:
-			'On all links of the organization, or on a single one. Every parameter but the period ' +
-			'narrows the clicks down. All times are in UTC.',
+			'On all links of the organization, or on a single one. Counts a period by its ' +
+			'name, or the days from `from` to `to`. Every other parameter narrows the clicks down. ' +
+			'All times are in UTC.',
 		scope: 'analytics:read',
-		query: z.strictObject({
-			period: z
-				.enum(periods)
-				.optional()
-				.describe(
-					'The last 30 days if left out. A period longer than the instance keeps clicks ' +
-						'falls back to one it has, which the answer names.'
-				),
-			linkId: id.optional(),
-			domain: z.string().optional().describe('The hostname that was opened.'),
-			...(Object.fromEntries(dimensionKeys.map((key) => [key, z.string().optional()])) as Record<
-				(typeof dimensionKeys)[number],
-				z.ZodOptional<z.ZodString>
-			>)
-		}),
+		query: z
+			.strictObject({
+				period: z
+					.enum(periods)
+					.optional()
+					.describe(
+						'The last 30 days if left out. A period longer than the instance keeps clicks ' +
+							'falls back to one it has, which the answer names.'
+					),
+				from: day
+					.optional()
+					.describe(
+						'The first day to count, such as `2026-01-31`. Needs `to`, and no `period`. Days whose ' +
+							'clicks are deleted already are left out, and the answer says which were counted.'
+					),
+				to: day.optional().describe('The last day to count, which is included. Needs `from`.'),
+				linkId: id.optional(),
+				domain: z.string().optional().describe('The hostname that was opened.'),
+				...(Object.fromEntries(dimensionKeys.map((key) => [key, z.string().optional()])) as Record<
+					(typeof dimensionKeys)[number],
+					z.ZodOptional<z.ZodString>
+				>)
+			})
+			.refine(({ from, to }) => (from === undefined) === (to === undefined), {
+				error: 'Send both `from` and `to`, or neither.'
+			})
+			.refine(({ from, period }) => from === undefined || period === undefined, {
+				error: 'Send either `period` or `from` and `to`.'
+			})
+			.refine(({ from, to }) => !from || !to || from <= to, {
+				path: ['to'],
+				error: "The last day can't be before the first."
+			}),
 		response: Analytics,
 		errors: [404]
 	}
