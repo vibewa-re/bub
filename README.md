@@ -134,14 +134,15 @@ bub then tells organizations to point their short domains to `cname.example.com`
 
 ##### 2. Keep all traffic behind Cloudflare (Cloudflare for SaaS)
 
-Use this when your server only accepts traffic from Cloudflare (for example, behind a Cloudflare-only firewall or a Cloudflare Tunnel) or you want to keep your server's IP hidden. [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-saas/) includes 100 free custom hostnames and lets a single Cloudflare origin certificate serve every domain on your instance:
+Use this when your server only accepts traffic from Cloudflare (for example, behind a Cloudflare-only firewall or a Cloudflare Tunnel) or you want to keep your server's IP hidden. [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-saas/) includes 100 free custom hostnames:
 
-1. In Cloudflare, open your zone under **SSL/TLS → Origin Server**, create an origin certificate covering `example.com` and `*.example.com`, and save the certificate and key on the server.
-2. Under **DNS → Records**, add a **Proxied** record for your fallback origin (such as `fallback.example.com`) pointing to the server (or route it through your Cloudflare Tunnel).
-3. Under **SSL/TLS → Custom Hostnames**, turn on **Cloudflare for SaaS** and set the **Fallback Origin** to `fallback.example.com`.
-4. Set **SSL/TLS → Overview** to **Full (strict)**.
-5. Create an API token in Cloudflare with **Zone → SSL and Certificates → Edit** permission for that zone.
-6. Add this to your Caddyfile (merging `servers` into your top block if you already have one):
+1. Under **DNS → Records**, add a **Proxied** record for your fallback origin (such as `fallback.example.com`) pointing to your server (or route it through your Cloudflare Tunnel).
+2. Under **SSL/TLS → Custom Hostnames**, turn on **Cloudflare for SaaS** and set the **Fallback Origin** to `fallback.example.com`.
+3. Create an API token in Cloudflare with **Zone → SSL and Certificates → Edit** permission for that zone.
+4. Set up the connection from Cloudflare to bub in one of two ways:
+
+   - **With a Cloudflare Tunnel (`cloudflared`):** Route the fallback origin through the tunnel directly to `http://127.0.0.1:3000`. The tunnel encrypts origin traffic without needing an origin certificate on the server. Keep `XFF_DEPTH=1` in `.env` and start bub without Caddy (`docker compose up -d bub`).
+   - **With Caddy and a Cloudflare Origin Certificate:** Create an origin certificate under **SSL/TLS → Origin Server** for `example.com` and `*.example.com`, save it on the server, and add this to your Caddyfile (merging `servers` into your top block if you already have one):
 
 ```caddy
 {
@@ -156,14 +157,15 @@ https:// {
 }
 ```
 
-These are [Cloudflare's addresses](https://www.cloudflare.com/ips/), which rarely change.
+These are [Cloudflare's addresses](https://www.cloudflare.com/ips/), which rarely change. Add `XFF_DEPTH=2` to `.env` and run `docker compose up -d bub`, since visitors pass two proxies (Cloudflare and Caddy).
 
-7. Add `XFF_DEPTH=2` to `.env` and run `docker compose up -d bub`, since visitors now pass two proxies (Cloudflare and Caddy).
-8. In bub, open **Instance settings → Cloudflare for SaaS**, enter the **Zone ID** (from the zone's Overview page) and **API token**, and save. Leave **CNAME target** empty to use the fallback origin, or enter another proxied hostname on the zone.
+Because Cloudflare sends the short domain — not `fallback.example.com` — as the TLS SNI when connecting to a fallback origin, a single origin certificate for `example.com` won't match external domains under **Full (strict)** (Error 526). Use **SSL/TLS → Overview → Full** with a single origin certificate (or keep **Full (strict)** if you use Cloudflare Enterprise's Origin Rules SNI override to set SNI to `fallback.example.com`, or if Caddy uses `on_demand_tls` to issue a certificate per domain).
+
+5. In bub, open **Instance settings → Cloudflare for SaaS**, enter the **Zone ID** (from the zone's Overview page) and **API token**, and save. Leave **CNAME target** empty to use the fallback origin, or enter another proxied hostname on the zone.
 
 Once an organization proves ownership of a domain (`_bub.*` TXT record), bub registers it as a custom hostname in Cloudflare automatically and deletes it from Cloudflare when the domain or its organization is deleted. Unverified domains are never registered, so they don't count toward your quota.
 
-If you only ever add subdomains of `example.com` inside the same Cloudflare account, you can skip Cloudflare for SaaS and replace `https://` in the Caddyfile above with `example.com, *.example.com`.
+If you only ever add subdomains of `example.com` inside the same Cloudflare account, you can skip Cloudflare for SaaS, use **Full (strict)** with the `example.com` origin certificate, and replace `https://` in the Caddyfile above with `example.com, *.example.com`.
 
 ### Without Docker
 

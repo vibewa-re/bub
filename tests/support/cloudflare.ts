@@ -9,14 +9,19 @@ export type CloudflareProbe = {
 };
 
 export type CloudflareState = {
-	/** Registered custom hostnames, keyed by id. */
-	hostnames: Record<string, string>;
-	/** Log of API actions taken, e.g. `POST go.example` or `DELETE cf-1`. */
+	/** Registered custom hostnames per zone, keyed by zoneId then hostname id. */
+	zones: Record<string, Record<string, string>>;
+	/** Log of API actions taken, e.g. `POST zone123 go.example` or `DELETE zone123 cf-1`. */
 	log: string[];
 	/** Simulated responses when bub probes a short domain's `/.well-known/bub`. */
 	probes: Record<string, CloudflareProbe>;
 	/** Optional error status to return on the next POST /custom_hostnames. */
 	failCreate?: { status: number; code?: number; message: string } | null;
+};
+
+const VALID_ZONES: Record<string, { token: string; fallbackOrigin: string }> = {
+	zone123: { token: 'cf-secret', fallbackOrigin: 'fallback.bub.example' },
+	zone456: { token: 'cf-secret-2', fallbackOrigin: 'fallback2.bub.example' }
 };
 
 const read = (): CloudflareState =>
@@ -32,29 +37,35 @@ const json = (status: number, body: unknown) =>
 	});
 
 function handleApi(url: URL, init?: RequestInit): Response {
+	const match = /^\/client\/v4\/zones\/([^/]+)\/custom_hostnames(.*)$/.exec(url.pathname);
+	if (!match) {
+		return json(404, { success: false, errors: [{ code: 7003, message: 'Zone not found' }] });
+	}
+	const [, zoneId, rest] = match;
+	const expected = VALID_ZONES[zoneId];
 	const auth = new Headers(init?.headers).get('authorization');
-	if (auth !== 'Bearer cf-secret') {
+	if (!expected) {
+		return json(404, { success: false, errors: [{ code: 7003, message: 'Zone not found' }] });
+	}
+	if (auth !== `Bearer ${expected.token}`) {
 		return json(403, {
 			success: false,
 			errors: [{ code: 10000, message: 'Authentication error' }]
 		});
 	}
-	const prefix = '/client/v4/zones/zone123/custom_hostnames';
-	if (!url.pathname.startsWith(prefix)) {
-		return json(404, { success: false, errors: [{ code: 7003, message: 'Zone not found' }] });
-	}
-	const rest = url.pathname.slice(prefix.length);
+
 	const method = (init?.method ?? 'GET').toUpperCase();
 
 	if (rest === '/fallback_origin' && method === 'GET') {
 		return json(200, {
 			success: true,
 			errors: [],
-			result: { origin: 'fallback.bub.example', status: 'active' }
+			result: { origin: expected.fallbackOrigin, status: 'active' }
 		});
 	}
 
 	const state = read();
+	const hostnames = (state.zones[zoneId] ??= {});
 
 	if (rest === '' && method === 'POST') {
 		const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as {
@@ -67,23 +78,22 @@ function handleApi(url: URL, init?: RequestInit): Response {
 			write(state);
 			return json(status, { success: false, errors: [{ code, message }] });
 		}
-		const duplicate = Object.values(state.hostnames).includes(hostname);
-		if (duplicate) {
+		if (Object.values(hostnames).includes(hostname)) {
 			return json(409, {
 				success: false,
 				errors: [{ code: 1406, message: 'Duplicate custom hostname found' }]
 			});
 		}
-		const id = `cf-${Object.keys(state.hostnames).length + 1}`;
-		state.hostnames[id] = hostname;
-		state.log.push(`POST ${hostname}`);
+		const id = `${zoneId}-cf-${Object.keys(hostnames).length + 1}`;
+		hostnames[id] = hostname;
+		state.log.push(`POST ${zoneId} ${hostname}`);
 		write(state);
 		return json(201, { success: true, errors: [], result: { id, hostname } });
 	}
 
 	if (rest === '' && method === 'GET') {
 		const target = url.searchParams.get('hostname');
-		const matches = Object.entries(state.hostnames)
+		const matches = Object.entries(hostnames)
 			.filter(([, name]) => !target || name === target)
 			.map(([id, hostname]) => ({ id, hostname }));
 		return json(200, { success: true, errors: [], result: matches });
@@ -91,11 +101,11 @@ function handleApi(url: URL, init?: RequestInit): Response {
 
 	if (rest.startsWith('/') && method === 'DELETE') {
 		const id = decodeURIComponent(rest.slice(1));
-		if (!(id in state.hostnames)) {
+		if (!(id in hostnames)) {
 			return json(404, { success: false, errors: [{ code: 1436, message: 'Not found' }] });
 		}
-		delete state.hostnames[id];
-		state.log.push(`DELETE ${id}`);
+		delete hostnames[id];
+		state.log.push(`DELETE ${zoneId} ${id}`);
 		write(state);
 		return json(200, { success: true, errors: [], result: { id } });
 	}

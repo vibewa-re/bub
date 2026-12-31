@@ -87,15 +87,22 @@ export async function checkCloudflareSaasConfig({
  * Returns `{ id: null }` without error when Cloudflare for SaaS isn't enabled.
  */
 export async function registerCustomHostname(
-	hostname: string
+	hostname: string,
+	explicitConfig?: CloudflareSaasConfig
 ): Promise<{ id: string | null; error?: string }> {
-	if (!isCloudflareSaasOn()) return { id: null };
-	const config = await getCloudflareSaasConfig();
-	if (!config) {
-		return {
-			id: null,
-			error: "Cloudflare for SaaS settings can't be read. Ask an administrator to save them again."
-		};
+	let config: CloudflareSaasConfig | null;
+	if (explicitConfig) {
+		config = explicitConfig;
+	} else {
+		if (!isCloudflareSaasOn()) return { id: null };
+		config = await getCloudflareSaasConfig();
+		if (!config) {
+			return {
+				id: null,
+				error:
+					"Cloudflare for SaaS settings can't be read. Ask an administrator to save them again."
+			};
+		}
 	}
 
 	const basePath = `/zones/${encodeURIComponent(config.zoneId)}/custom_hostnames`;
@@ -134,11 +141,12 @@ export async function registerCustomHostname(
 	}
 }
 
-/** Removes custom hostnames from Cloudflare for SaaS. Logs failures without throwing. */
-export async function removeCustomHostnames(ids: string[]): Promise<void> {
-	if (ids.length === 0 || !isCloudflareSaasOn()) return;
-	const config = await getCloudflareSaasConfig();
-	if (!config) return;
+/** Removes custom hostnames from a specific Cloudflare zone. Logs failures without throwing. */
+export async function removeCustomHostnamesWithConfig(
+	config: Pick<CloudflareSaasConfig, 'zoneId' | 'apiToken'>,
+	ids: string[]
+): Promise<void> {
+	if (ids.length === 0) return;
 
 	const basePath = `/zones/${encodeURIComponent(config.zoneId)}/custom_hostnames`;
 	await Promise.all(
@@ -160,4 +168,12 @@ export async function removeCustomHostnames(ids: string[]): Promise<void> {
 			}
 		})
 	);
+}
+
+/** Removes custom hostnames from the active Cloudflare for SaaS zone. Logs failures without throwing. */
+export async function removeCustomHostnames(ids: string[]): Promise<void> {
+	if (ids.length === 0 || !isCloudflareSaasOn()) return;
+	const config = await getCloudflareSaasConfig();
+	if (!config) return;
+	await removeCustomHostnamesWithConfig(config, ids);
 }

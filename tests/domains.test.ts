@@ -115,7 +115,7 @@ describe('bub detects Cloudflare routing errors', () => {
 		},
 		{
 			hostname: 'cf1000.example',
-			probe: { status: 409, body: '<h1>Error 1000</h1><p>DNS points to prohibited IP</p>' },
+			probe: { status: 403, body: '<h1>Error 1000</h1><p>DNS points to prohibited IP</p>' },
 			expected: 'cloudflare-1000'
 		},
 		{
@@ -268,17 +268,38 @@ test('Cloudflare for SaaS registers verified domains and removes deleted ones', 
 		expect(html).not.toContain('add an A record with the IP address');
 
 		// Unverified domain isn't registered with Cloudflare yet.
-		expect((await instance.cloudflareState()).hostnames).toEqual({});
+		expect((await instance.cloudflareState()).zones).toEqual({});
 
 		// Verifying registers the custom hostname.
 		await instance.publish('_bub.go.saas.example', [[`bub-verify=${page.split('/').pop()}`]]);
 		expect(await admin.submit(`${page}?/verify`)).toMatchObject({ status: 200 });
-		expect((await instance.cloudflareState()).hostnames).toEqual({ 'cf-1': 'go.saas.example' });
+		expect((await instance.cloudflareState()).zones).toEqual({
+			zone123: { 'zone123-cf-1': 'go.saas.example' }
+		});
 
-		// Deleting the domain deletes the custom hostname in Cloudflare.
+		// Switching to another zone removes registrations from the old zone and registers them in the new one.
+		expect(
+			await admin.submit('/admin?/cloudflareSaas', {
+				zoneId: 'zone456',
+				apiToken: 'cf-secret-2',
+				cnameTarget: ''
+			})
+		).toMatchObject({ status: 200 });
+		expect((await instance.cloudflareState()).zones).toEqual({
+			zone123: {},
+			zone456: { 'zone456-cf-1': 'go.saas.example' }
+		});
+		expect((await admin.get(page)).body).toContain('fallback2.bub.example');
+
+		// Deleting the domain deletes the custom hostname in the new zone.
 		expect(await admin.submit(`${page}?/delete`)).toMatchObject({ status: 303 });
-		expect((await instance.cloudflareState()).hostnames).toEqual({});
-		expect((await instance.cloudflareState()).log).toEqual(['POST go.saas.example', 'DELETE cf-1']);
+		expect((await instance.cloudflareState()).zones.zone456).toEqual({});
+		expect((await instance.cloudflareState()).log).toEqual([
+			'POST zone123 go.saas.example',
+			'DELETE zone123 zone123-cf-1',
+			'POST zone456 go.saas.example',
+			'DELETE zone456 zone456-cf-1'
+		]);
 
 		// Deleting an organization also removes its domains from Cloudflare.
 		const second = await admin.submit('/o/cforg/domains', { hostname: 'go.orgdel.example' });
@@ -287,26 +308,42 @@ test('Cloudflare for SaaS registers verified domains and removes deleted ones', 
 			[`bub-verify=${secondPage.split('/').pop()}`]
 		]);
 		expect(await admin.submit(`${secondPage}?/verify`)).toMatchObject({ status: 200 });
-		expect(Object.values((await instance.cloudflareState()).hostnames)).toContain(
+		expect(Object.values((await instance.cloudflareState()).zones.zone456)).toContain(
 			'go.orgdel.example'
 		);
 
 		expect(await admin.submit('/o/cforg/settings?/delete')).toMatchObject({ status: 303 });
-		expect((await instance.cloudflareState()).hostnames).toEqual({});
+		expect((await instance.cloudflareState()).zones.zone456).toEqual({});
 
 		// Updating the CNAME target without re-entering the token keeps the saved token.
 		expect(
 			await admin.submit('/admin?/cloudflareSaas', {
-				zoneId: 'zone123',
+				zoneId: 'zone456',
 				apiToken: '',
 				cnameTarget: 'cname.bub.example'
 			})
 		).toMatchObject({ status: 200 });
 		expect((await admin.get('/admin')).body).toContain('cname.bub.example');
 
-		// Turning Cloudflare for SaaS off clears the saved config.
+		// Turning Cloudflare for SaaS off removes active registrations and clears stored IDs.
+		await instance.createOrganization(admin, 'offorg');
+		const third = await admin.submit('/o/offorg/domains', { hostname: 'go.off.example' });
+		const thirdPage = third.location!;
+		await instance.publish('_bub.go.off.example', [[`bub-verify=${thirdPage.split('/').pop()}`]]);
+		expect(await admin.submit(`${thirdPage}?/verify`)).toMatchObject({ status: 200 });
+		expect(Object.values((await instance.cloudflareState()).zones.zone456)).toContain(
+			'go.off.example'
+		);
+
 		expect(await admin.submit('/admin?/cloudflareSaasOff')).toMatchObject({ status: 200 });
+		expect((await instance.cloudflareState()).zones.zone456).toEqual({});
 		expect((await admin.get('/admin')).body).not.toContain('Turn Cloudflare for SaaS off');
+		expect(
+			instance.db
+				.prepare('SELECT cloudflare_hostname_id FROM domain WHERE hostname = ?')
+				.pluck()
+				.get('go.off.example')
+		).toBeNull();
 	} finally {
 		await instance.stop();
 	}

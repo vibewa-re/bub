@@ -84,16 +84,10 @@ async function classifyFailure(response: IncomingMessage): Promise<ReachStatus> 
 	}
 	if (status === 403 || status === 409) {
 		const body = await readPrefix(response, MAX_ERROR_BYTES);
-		if (
-			status === 403 &&
-			(body.includes('Error 1014') || body.includes('CNAME Cross-User Banned'))
-		) {
+		if (body.includes('Error 1014') || body.includes('CNAME Cross-User Banned')) {
 			return 'cloudflare-1014';
 		}
-		if (
-			status === 409 &&
-			(body.includes('Error 1000') || body.includes('DNS points to prohibited IP'))
-		) {
+		if (body.includes('Error 1000') || body.includes('DNS points to prohibited IP')) {
 			return 'cloudflare-1000';
 		}
 		return 'unreachable';

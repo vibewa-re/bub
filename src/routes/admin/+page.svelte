@@ -328,8 +328,8 @@
 				{#snippet trigger(props)}
 					<button {...props} class="text-button error">Turn Cloudflare for SaaS off</button>
 				{/snippet}
-				This deletes the saved Cloudflare credentials. New domains won't be registered as custom hostnames,
-				and deleted ones won't be removed from Cloudflare.
+				This removes registered custom hostnames from Cloudflare and deletes the saved credentials. New
+				domains won't be registered as custom hostnames.
 			</ConfirmDialog>
 		{/if}
 	</section>

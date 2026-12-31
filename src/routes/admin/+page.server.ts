@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import { isIP } from 'node:net';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, isNotNull, isNull, ne } from 'drizzle-orm';
 import { retentionPeriods } from '#lib/retention-periods.ts';
 import { requireInstanceAdmin } from '#lib/server/access.ts';
 import { deleteOldClicks } from '#lib/server/click-retention.ts';
@@ -8,10 +8,12 @@ import {
 	checkCloudflareSaasConfig,
 	getCloudflareSaasConfig,
 	isCloudflareSaasOn,
+	registerCustomHostname,
+	removeCustomHostnamesWithConfig,
 	saveCloudflareSaasConfig
 } from '#lib/server/cloudflare-saas.ts';
 import { db } from '#lib/server/db/index.ts';
-import { user } from '#lib/server/db/schema.ts';
+import { domain, user } from '#lib/server/db/schema.ts';
 import { getEmailConfig, isEmailOn } from '#lib/server/email/config.ts';
 import {
 	checkMaxmindAccount,
@@ -21,6 +23,7 @@ import {
 } from '#lib/server/locations.ts';
 import { text } from '#lib/server/form.ts';
 import { parseHostname } from '#lib/server/hostname.ts';
+import { isLocal } from '#lib/server/ownership.ts';
 import { getSettings, saveSettings } from '#lib/server/settings.ts';
 import { locationSources } from '#lib/location-sources.ts';
 import { siteIconSources } from '#lib/site-icons.ts';
@@ -174,14 +177,65 @@ export const actions: Actions = {
 		const checked = await checkCloudflareSaasConfig({ zoneId, apiToken });
 		if ('error' in checked) return fail(400, { cloudflareMessage: checked.error });
 
-		await saveCloudflareSaasConfig({
+		const nextConfig = {
 			zoneId,
 			apiToken,
 			cnameTarget: cnameTarget || checked.fallbackOrigin
-		});
+		};
+
+		// When switching to another zone, remove registrations from the old zone and clear their IDs
+		// so they can be registered in the new zone instead of keeping stale references.
+		const switchingZone = saved !== null && saved.zoneId !== zoneId;
+		if (switchingZone) {
+			const existingIds = db
+				.select({ id: domain.cloudflareHostnameId })
+				.from(domain)
+				.where(isNotNull(domain.cloudflareHostnameId))
+				.all()
+				.map(({ id }) => id!);
+			await removeCustomHostnamesWithConfig(saved, existingIds);
+			db.update(domain)
+				.set({ cloudflareHostnameId: null })
+				.where(isNotNull(domain.cloudflareHostnameId))
+				.run();
+		}
+
+		await saveCloudflareSaasConfig(nextConfig);
+
+		// Register verified domains that don't have a custom hostname in this zone yet. Any that
+		// fail stay unregistered and can be retried from the domain's setup page.
+		const unregistered = db
+			.select({ id: domain.id, hostname: domain.hostname })
+			.from(domain)
+			.where(and(isNotNull(domain.verifiedAt), isNull(domain.cloudflareHostnameId)))
+			.all()
+			.filter(({ hostname }) => !isLocal(hostname));
+		await Promise.all(
+			unregistered.map(async (entry) => {
+				const registered = await registerCustomHostname(entry.hostname, nextConfig);
+				if (registered.id) {
+					db.update(domain)
+						.set({ cloudflareHostnameId: registered.id })
+						.where(eq(domain.id, entry.id))
+						.run();
+				}
+			})
+		);
 	},
 	cloudflareSaasOff: async ({ locals }) => {
 		requireInstanceAdmin(locals);
+		const saved = await getCloudflareSaasConfig();
+		const existingIds = db
+			.select({ id: domain.cloudflareHostnameId })
+			.from(domain)
+			.where(isNotNull(domain.cloudflareHostnameId))
+			.all()
+			.map(({ id }) => id!);
+		if (saved) await removeCustomHostnamesWithConfig(saved, existingIds);
+		db.update(domain)
+			.set({ cloudflareHostnameId: null })
+			.where(isNotNull(domain.cloudflareHostnameId))
+			.run();
 		await saveCloudflareSaasConfig(null);
 	},
 	add: async ({ locals, request }) => {

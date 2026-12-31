@@ -117,7 +117,7 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	await writeDns();
 
 	const cloudflareFile = path.join(directory, 'cloudflare.json');
-	const cloudflareState: CloudflareState = { hostnames: {}, log: [], probes: {} };
+	const cloudflareState: CloudflareState = { zones: {}, log: [], probes: {} };
 	const writeCloudflare = () => writeFile(cloudflareFile, JSON.stringify(cloudflareState));
 	await writeCloudflare();
 
