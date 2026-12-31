@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { defineEnvVars } from '@sveltejs/kit/env';
 
 /** A whole number from an optional variable. Compose passes on those that aren't set as ''. */
@@ -11,6 +12,20 @@ const wholeNumber =
 		}
 		return number;
 	};
+
+/** A bare hostname or IP address from an optional variable. */
+const domainTarget = (value: string | undefined): string | undefined => {
+	if (!value) return undefined;
+	const trimmed = value.trim().replace(/^\[|\]$/g, '');
+	if (isIP(trimmed)) return trimmed;
+	const lower = trimmed.toLowerCase();
+	if (/[\s/:?#@\\]/.test(lower)) {
+		throw new Error('Set a hostname or an IP address, or leave it out.');
+	}
+	const host = URL.parse(`http://${lower}`)?.hostname;
+	if (!host) throw new Error('Set a hostname or an IP address, or leave it out.');
+	return host;
+};
 
 export const variables = defineEnvVars({
 	DATABASE_URL: {
@@ -40,5 +55,10 @@ export const variables = defineEnvVars({
 	ANALYTICS_MEMORY_MB: {
 		description: 'How much memory adding up clicks may use at most. 128 if not set.',
 		schema: wholeNumber(128, 64)
+	},
+	DOMAIN_TARGET: {
+		description:
+			'Where short domains should point instead of ORIGIN, such as an unproxied hostname or an IP address.',
+		schema: domainTarget
 	}
 });

@@ -1,8 +1,15 @@
 import { fail } from '@sveltejs/kit';
+import { isIP } from 'node:net';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { retentionPeriods } from '#lib/retention-periods.ts';
 import { requireInstanceAdmin } from '#lib/server/access.ts';
 import { deleteOldClicks } from '#lib/server/click-retention.ts';
+import {
+	checkCloudflareSaasConfig,
+	getCloudflareSaasConfig,
+	isCloudflareSaasOn,
+	saveCloudflareSaasConfig
+} from '#lib/server/cloudflare-saas.ts';
 import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/schema.ts';
 import { getEmailConfig, isEmailOn } from '#lib/server/email/config.ts';
@@ -31,6 +38,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		clickRetentionDays
 	} = getSettings();
 	const email = await getEmailConfig();
+	const cloudflareSaas = await getCloudflareSaasConfig();
 	return {
 		settings: {
 			allowOrganizationCreation,
@@ -44,6 +52,11 @@ export const load: PageServerLoad = async ({ locals }) => {
 		locations: {
 			...locationStatus(),
 			maxmindAccountId: (await getMaxmindAccount())?.accountId ?? null
+		},
+		cloudflareSaas: {
+			isOn: isCloudflareSaasOn(),
+			zoneId: cloudflareSaas?.zoneId ?? null,
+			cnameTarget: cloudflareSaas?.cnameTarget ?? null
 		},
 		emailOn: isEmailOn(),
 		emailProvider: email?.provider ?? null,
@@ -132,6 +145,44 @@ export const actions: Actions = {
 		saveSettings({ clickRetentionDays });
 		// Can take a while the first time, so the page doesn't wait for it.
 		void deleteOldClicks();
+	},
+	cloudflareSaas: async ({ locals, request }) => {
+		requireInstanceAdmin(locals);
+		const data = await request.formData();
+		const zoneId = text(data, 'zoneId').trim();
+		if (!/^[a-zA-Z0-9_-]+$/.test(zoneId)) {
+			return fail(400, { cloudflareMessage: 'Enter the Cloudflare zone ID.' });
+		}
+		const saved = await getCloudflareSaasConfig();
+		// The saved token never reaches the browser, so an empty field keeps it.
+		const apiToken =
+			text(data, 'apiToken').trim() || (saved?.zoneId === zoneId ? saved.apiToken : '');
+		if (!apiToken) return fail(400, { cloudflareMessage: 'Enter the API token.' });
+
+		const rawTarget = text(data, 'cnameTarget').trim();
+		let cnameTarget = '';
+		if (rawTarget) {
+			const parsed = parseHostname(rawTarget);
+			if (!parsed || isIP(parsed)) {
+				return fail(400, {
+					cloudflareMessage: 'Enter a hostname such as cname.example.com, or leave it empty.'
+				});
+			}
+			cnameTarget = parsed;
+		}
+
+		const checked = await checkCloudflareSaasConfig({ zoneId, apiToken });
+		if ('error' in checked) return fail(400, { cloudflareMessage: checked.error });
+
+		await saveCloudflareSaasConfig({
+			zoneId,
+			apiToken,
+			cnameTarget: cnameTarget || checked.fallbackOrigin
+		});
+	},
+	cloudflareSaasOff: async ({ locals }) => {
+		requireInstanceAdmin(locals);
+		await saveCloudflareSaasConfig(null);
 	},
 	add: async ({ locals, request }) => {
 		requireInstanceAdmin(locals);
