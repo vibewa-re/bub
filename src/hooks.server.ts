@@ -13,7 +13,7 @@ import { startLocations } from '#lib/server/locations.ts';
 import { db } from '#lib/server/db/index.ts';
 import { appHostname, requestHostname, serveShortDomain } from '#lib/server/router.ts';
 
-/** Fetches the font along with the page. Its extended Latin half stays on demand. */
+/** Fetches the main font along with the page. Its extended Latin half and the monospace font stay on demand. */
 const preload: NonNullable<ResolveOptions['preload']> = (file) =>
 	file.type === 'font'
 		? file.filename.endsWith('gabarito-latin-wght-normal.woff2')
