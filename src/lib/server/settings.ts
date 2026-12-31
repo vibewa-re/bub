@@ -13,7 +13,8 @@ const defaults: Settings = {
 	maxmind: null,
 	clickRetentionDays: null,
 	email: null,
-	emailPending: null
+	emailPending: null,
+	cloudflareSaas: null
 };
 
 export function getSettings(): Settings {

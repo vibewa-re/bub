@@ -48,6 +48,14 @@
 	];
 	let kept = $derived(String(data.settings.clickRetentionDays ?? 'forever'));
 	let keep = $state(untrack(() => kept));
+	let cfZoneId = $state(untrack(() => data.cloudflareSaas.zoneId ?? ''));
+	let cfApiToken = $state('');
+	let cfCnameTarget = $state(untrack(() => data.cloudflareSaas.cnameTarget ?? ''));
+	let cfChanged = $derived(
+		cfZoneId !== (data.cloudflareSaas.zoneId ?? '') ||
+			cfApiToken !== '' ||
+			cfCnameTarget !== (data.cloudflareSaas.cnameTarget ?? '')
+	);
 	let newAdmin = $state(untrack(() => form?.email ?? ''));
 
 	// A section's button stands out once there is something in that section to save.
@@ -244,6 +252,85 @@
 				<input type="hidden" name="keep" value={keep} />
 				<button class={['button', keep === kept && 'quiet']}>Save click history</button>
 			</form>
+		{/if}
+	</section>
+
+	<section class="section">
+		<h2>Cloudflare for SaaS</h2>
+		{#if data.cloudflareSaas.isOn && !data.cloudflareSaas.zoneId}
+			<p class="error">
+				The saved Cloudflare for SaaS settings can't be read, probably because BETTER_AUTH_SECRET
+				changed. Save them again or turn it off.
+			</p>
+		{:else}
+			<p class="max-w-xl text-sm text-faded">
+				When bub only accepts traffic through Cloudflare, Cloudflare for SaaS lets organizations
+				connect their own domains without Error 1014 or extra certificates on the server.
+			</p>
+		{/if}
+		<form
+			class="form max-w-xl"
+			method="post"
+			action="?/cloudflareSaas"
+			{@attach saving('Cloudflare for SaaS saved', () => {
+				cfApiToken = '';
+				cfCnameTarget = data.cloudflareSaas.cnameTarget ?? '';
+			})}
+		>
+			<label class="field">
+				Zone ID
+				<input
+					name="zoneId"
+					bind:value={cfZoneId}
+					autocapitalize="none"
+					autocomplete="off"
+					spellcheck="false"
+					required
+				/>
+			</label>
+			<label class="field">
+				API token
+				<input
+					type="password"
+					name="apiToken"
+					bind:value={cfApiToken}
+					placeholder={data.cloudflareSaas.zoneId ? 'Saved' : ''}
+					autocomplete="new-password"
+					required={!data.cloudflareSaas.zoneId}
+				/>
+				<small class="hint block">
+					Needs Zone → SSL and Certificates: Edit permission for this zone
+				</small>
+			</label>
+			<label class="field">
+				CNAME target
+				<input
+					name="cnameTarget"
+					bind:value={cfCnameTarget}
+					placeholder="Uses the zone's fallback origin if empty"
+					autocapitalize="none"
+					autocomplete="off"
+					spellcheck="false"
+				/>
+				<small class="hint block">
+					What organizations point their short domains to. Leave empty to use the fallback origin.
+				</small>
+			</label>
+			<p class="error" role="alert">{form?.cloudflareMessage ?? ''}</p>
+			<button class={['button', !cfChanged && 'quiet']}>Save Cloudflare for SaaS</button>
+		</form>
+		{#if data.cloudflareSaas.isOn}
+			<ConfirmDialog
+				title="Turn Cloudflare for SaaS off"
+				action="?/cloudflareSaasOff"
+				done="Cloudflare for SaaS turned off"
+			>
+				{#snippet trigger(props)}
+					<button {...props} class="text-button error">Turn Cloudflare for SaaS off</button>
+				{/snippet}
+				This removes registered custom hostnames from Cloudflare and deletes the saved credentials. New
+				domains won't be registered as custom hostnames.
+			</ConfirmDialog>
 		{/if}
 	</section>
 

@@ -3,6 +3,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
 import { cloudflareZone } from '#lib/server/cloudflare.ts';
+import { getCloudflareSaasConfig } from '#lib/server/cloudflare-saas.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain } from '#lib/server/db/schema.ts';
 import {
@@ -32,8 +33,9 @@ function requireDomain(event: Pick<RequestEvent, 'locals' | 'params'>) {
 	return { org, domain: found };
 }
 
-export const load: PageServerLoad = (event) => {
+export const load: PageServerLoad = async (event) => {
 	const { org, domain: found } = requireDomain(event);
+	const cfSaas = await getCloudflareSaasConfig();
 	return {
 		hostname: found.hostname,
 		verified: found.verifiedAt !== null,
@@ -46,7 +48,9 @@ export const load: PageServerLoad = (event) => {
 			? null
 			: {
 					ownership: ownershipRecord(found),
-					address: addressRecord(found.hostname),
+					address: addressRecord(found.hostname, cfSaas?.cnameTarget),
+					cloudflareSaas: cfSaas !== null,
+					cloudflareRegistered: found.cloudflareHostnameId !== null,
 					link: shortUrl(ORIGIN, found.hostname, ''),
 					// Not awaited, so a domain that doesn't answer can't hold up the page.
 					leadsHere: leadsHere(found.hostname),
@@ -96,9 +100,9 @@ export const actions: Actions = {
 				.run();
 		}
 	},
-	delete: (event) => {
+	delete: async (event) => {
 		const { org, domain: found } = requireDomain(event);
-		deleteDomain(found.id);
+		await deleteDomain(found.id);
 		redirect(303, `/o/${org.slug}/domains`);
 	}
 };

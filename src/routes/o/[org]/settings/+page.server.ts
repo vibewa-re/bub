@@ -1,7 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { and, count, eq, ne } from 'drizzle-orm';
+import { and, count, eq, isNotNull, ne } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
 import { forgetOrganization } from '#lib/server/click-store.ts';
+import { removeCustomHostnames } from '#lib/server/cloudflare-saas.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, link, organization } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
@@ -72,12 +73,20 @@ export const actions: Actions = {
 		db.update(organization).set({ showBranding }).where(eq(organization.id, org.id)).run();
 	},
 	/** Everything the organization has goes with it, through the foreign keys. */
-	delete: (event) => {
+	delete: async (event) => {
 		const org = requireMember(event, 'admin');
-		db.transaction((tx) => {
+		const cloudflareIds = db.transaction((tx) => {
+			const ids = tx
+				.select({ id: domain.cloudflareHostnameId })
+				.from(domain)
+				.where(and(eq(domain.organizationId, org.id), isNotNull(domain.cloudflareHostnameId)))
+				.all()
+				.map(({ id }) => id!);
 			forgetOrganization(org.id);
 			tx.delete(organization).where(eq(organization.id, org.id)).run();
+			return ids;
 		});
+		await removeCustomHostnames(cloudflareIds);
 		redirect(303, '/o');
 	}
 };

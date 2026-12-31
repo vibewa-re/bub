@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import CopyField from '#lib/components/CopyField.svelte';
+	import type { ReachStatus } from '#lib/server/reach.ts';
 
 	type DnsRecord = { name: string; value: string };
 
@@ -10,6 +11,8 @@
 		ownership,
 		verified,
 		address,
+		cloudflareSaas,
+		cloudflareRegistered,
 		leadsHere,
 		cloudflareZone,
 		link,
@@ -21,7 +24,11 @@
 		verified: boolean;
 		/** The record that sends visitors here, or null when bub runs on localhost. */
 		address: (DnsRecord & { type: string }) | null;
-		leadsHere: Promise<boolean>;
+		/** Whether this instance manages custom domains through Cloudflare for SaaS. */
+		cloudflareSaas: boolean;
+		/** Whether this domain has been registered as a Cloudflare custom hostname. */
+		cloudflareRegistered: boolean;
+		leadsHere: Promise<ReachStatus>;
 		/** The domain to open in Cloudflare, or null when its DNS is managed elsewhere. */
 		cloudflareZone: Promise<string | null>;
 		link: string;
@@ -31,15 +38,18 @@
 	let submitting = $state(false);
 	let probing = $state(true);
 	/** The latest answer, which stays on screen while bub checks again. */
-	let reached = $state<boolean | null>(null);
+	let status = $state<ReachStatus | null>(null);
 	let zone = $state<string | null>(null);
+
+	let reached = $derived(status === 'ok');
+	let needsRegistration = $derived(verified && cloudflareSaas && !cloudflareRegistered);
 
 	$effect(() => {
 		let current = true;
 		probing = true;
 		void leadsHere.then((answer) => {
 			if (!current) return;
-			reached = answer;
+			status = answer;
 			probing = false;
 		});
 		return () => (current = false);
@@ -97,19 +107,39 @@
 	<section class="form mb-6 sm:mb-8">
 		{@render heading('Prove that you own it', verified)}
 		{@render fields('TXT', ownership, verified)}
-		{#if !verified}
+		{#if !verified || needsRegistration}
 			<p class="error wrap-anywhere" role="alert">{message ?? ''}</p>
 		{/if}
 	</section>
 	<section class="form mb-6 sm:mb-8">
-		{@render heading('Send visitors to bub', reached === true)}
+		{@render heading('Send visitors to bub', reached)}
 		{#if address}
-			{@render fields(address.type, address, reached === true)}
+			{@render fields(address.type, address, reached)}
 			{#if address.type === 'CNAME' && !reached}
-				<small class="hint">
-					If your DNS provider doesn't allow a CNAME here, add an A record with the IP address of
-					{address.value} instead.
-				</small>
+				{#if cloudflareSaas}
+					{#if zone}
+						<small class="hint">
+							In Cloudflare, start with Proxy status set to DNS only until the certificate is ready.
+						</small>
+					{/if}
+					{#if !verified}
+						<small class="hint">
+							Once ownership is confirmed above, bub registers this domain with Cloudflare
+							automatically.
+						</small>
+					{/if}
+				{:else}
+					{#if zone}
+						<small class="hint">
+							In Cloudflare, set Proxy status to DNS only so bub can issue a certificate for this
+							domain.
+						</small>
+					{/if}
+					<small class="hint">
+						If your DNS provider doesn't allow a CNAME here, add an A record with the IP address of
+						{address.value} instead.
+					</small>
+				{/if}
 			{/if}
 		{:else}
 			<p class="wrap-anywhere">
@@ -117,19 +147,50 @@
 				public address.
 			</p>
 		{/if}
-		<p class="wrap-anywhere" role="status">
+		<p
+			class={[
+				'wrap-anywhere',
+				!probing &&
+					(status === 'cloudflare-1014' ||
+						status === 'cloudflare-1000' ||
+						status === 'cloudflare-ssl') &&
+					'error'
+			]}
+			role="status"
+		>
 			{#if probing}
 				Checking whether {link} leads here…
-			{:else if reached}
+			{:else if status === 'ok'}
 				{link} leads here.
+			{:else if status === 'cloudflare-1014'}
+				{#if cloudflareSaas && !verified}
+					Cloudflare blocked {link} with Error 1014 (CNAME Cross-User Banned). Confirm ownership above
+					first so bub can register this domain with Cloudflare.
+				{:else if needsRegistration}
+					Cloudflare blocked {link} with Error 1014 (CNAME Cross-User Banned). Choose Check again to register
+					this domain with Cloudflare.
+				{:else}
+					Cloudflare blocked {link} with Error 1014 (CNAME Cross-User Banned). {address?.value ??
+						'This instance'} is proxied through another Cloudflare account. Ask an administrator to set
+					an unproxied DOMAIN_TARGET or turn on Cloudflare for SaaS.
+				{/if}
+			{:else if status === 'cloudflare-1000'}
+				Cloudflare blocked {link} with Error 1000 (DNS points to prohibited IP). Point this domain to
+				the server's own address or use a CNAME instead of a Cloudflare IP.
+			{:else if status === 'cloudflare-ssl'}
+				Cloudflare couldn't connect to bub over HTTPS (SSL error). Set Proxy status to DNS only in
+				Cloudflare so bub can issue a certificate.
 			{:else}
 				{link} doesn't lead here yet. New records can take a while to show up.
 			{/if}
 		</p>
 	</section>
-	{#if !verified || reached === false}
+	{#if !verified || status !== 'ok' || needsRegistration}
 		<div class="actions">
-			<button class={['button', verified && 'quiet']} disabled={submitting || probing}>
+			<button
+				class={['button', verified && !needsRegistration && 'quiet']}
+				disabled={submitting || probing}
+			>
 				{submitting || probing ? 'Checking…' : 'Check again'}
 			</button>
 			{#if zone && (!verified || address)}

@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { request, type IncomingHttpHeaders, type IncomingMessage } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { DuckDBInstance } from '@duckdb/node-api';
 import Database from 'better-sqlite3';
 import { expect } from 'vitest';
+import type { CloudflareProbe, CloudflareState } from './cloudflare.ts';
 import type { Records } from './dns.ts';
 import { productionEnvironment } from './environment.ts';
 
@@ -114,15 +115,21 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 	const dnsRecords: Records = { txt: {}, cname: {}, ns: {}, here: [], outdated: {} };
 	const writeDns = () => writeFile(dnsFile, JSON.stringify(dnsRecords));
 	await writeDns();
-	const stubs = ['dns', 'gravatar', 'remote-pictures', 'locations'].flatMap((name) => [
-		'--import',
-		pathToFileURL(path.resolve(`tests/support/${name}.ts`)).href
-	]);
+
+	const cloudflareFile = path.join(directory, 'cloudflare.json');
+	const cloudflareState: CloudflareState = { zones: {}, log: [], probes: {} };
+	const writeCloudflare = () => writeFile(cloudflareFile, JSON.stringify(cloudflareState));
+	await writeCloudflare();
+
+	const stubs = ['dns', 'cloudflare', 'gravatar', 'remote-pictures', 'locations'].flatMap(
+		(name) => ['--import', pathToFileURL(path.resolve(`tests/support/${name}.ts`)).href]
+	);
 
 	const server = spawn(process.execPath, [...stubs, 'build'], {
 		env: productionEnvironment({
 			DATABASE_URL: file,
 			TEST_DNS_FILE: dnsFile,
+			TEST_CLOUDFLARE_FILE: cloudflareFile,
 			ORIGIN: origin,
 			BETTER_AUTH_SECRET: randomBytes(32).toString('hex'),
 			PORT: String(port),
@@ -186,6 +193,29 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 		setOutdated(name: string, address: string | null) {
 			dnsRecords.outdated[name] = address;
 			return writeDns();
+		},
+
+		/** Configures a simulated Cloudflare error page when bub probes a domain. */
+		async setCloudflareProbe(hostname: string, probe: CloudflareProbe) {
+			const current = JSON.parse(await readFile(cloudflareFile, 'utf8')) as CloudflareState;
+			current.probes[hostname] = probe;
+			await writeFile(cloudflareFile, JSON.stringify(current));
+			if (!dnsRecords.here.includes(hostname)) {
+				dnsRecords.here.push(hostname);
+				await writeDns();
+			}
+		},
+
+		/** Reads the mock Cloudflare for SaaS state. */
+		async cloudflareState(): Promise<CloudflareState> {
+			return JSON.parse(await readFile(cloudflareFile, 'utf8')) as CloudflareState;
+		},
+
+		/** Sets a delay (ms) on mock Cloudflare POST /custom_hostnames calls. */
+		async setCloudflareCreateDelay(ms: number) {
+			const current = JSON.parse(await readFile(cloudflareFile, 'utf8')) as CloudflareState;
+			current.createDelayMs = ms;
+			await writeFile(cloudflareFile, JSON.stringify(current));
 		},
 
 		/** Opens an address on a short domain. Uses `node:http` because fetch controls the Host header. */

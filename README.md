@@ -59,7 +59,7 @@ This writes the whole database to a file, and bub can keep running meanwhile:
 docker compose exec -T bub node backup.ts > bub-backup.db
 ```
 
-The click counts are part of it, although bub keeps them in a file of their own. While a backup runs, new clicks wait to be counted, and a second backup waits for the first. Keep the file private, because it contains everyone's email addresses and password hashes. If you [limit how long clicks are kept](#click-history), older backups still contain the deleted ones. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email has to be set up again after restoring, and [two-factor authentication](#two-factor-authentication-and-passkeys) has to be turned off on the server for everyone who uses it.
+The click counts are part of it, although bub keeps them in a file of their own. While a backup runs, new clicks wait to be counted, and a second backup waits for the first. Keep the file private, because it contains everyone's email addresses and password hashes. If you [limit how long clicks are kept](#click-history), older backups still contain the deleted ones. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email and Cloudflare for SaaS have to be set up again after restoring, and [two-factor authentication](#two-factor-authentication-and-passkeys) has to be turned off on the server for everyone who uses it.
 
 For a backup every night at four, create the directory `backups`, run `crontab -e` and add this line with the path of your own directory. It keeps the last 30 days:
 
@@ -118,7 +118,31 @@ Your other sites keep their own certificates. For this to work, ports 80 and 443
 
 #### Caddy behind Cloudflare
 
-If the server only accepts traffic from Cloudflare, use a certificate from Cloudflare instead. Create one under SSL/TLS → Origin Server for each domain, which includes its subdomains, and save the certificate and its key on the server. Then add this to your Caddyfile, with `servers` in the block at the top if there is one already:
+When bub's own domain (`ORIGIN`) is proxied through Cloudflare (orange cloud), organizations whose short domains are on other Cloudflare accounts — or on other DNS providers — can't point a CNAME to `ORIGIN`: Cloudflare blocks it with **Error 1014 (`CNAME Cross-User Banned`)**. Pointing an A record at `ORIGIN`'s IP doesn't work either, because that IP belongs to Cloudflare (**Error 1000**).
+
+There are two ways to run bub behind Cloudflare so every organization's custom domains work:
+
+##### 1. Proxy only bub itself, and serve short domains directly (`DOMAIN_TARGET`)
+
+Use this when ports 80 and 443 are open to Caddy and you only want `ORIGIN` behind Cloudflare (no Cloudflare API token needed, and no limit on how many domains organizations can add):
+
+1. In Cloudflare, add a **DNS only** (grey cloud) `A` record pointing to your server's IP address, such as `cname.example.com`.
+2. Add `DOMAIN_TARGET=cname.example.com` (or your server's IP address directly) to `.env` and run `docker compose up -d`. Using a DNS-only hostname instead of a raw IP means you only update one record if you ever move servers.
+3. Keep Caddy's `on_demand_tls` block from [above](#caddy) so Caddy issues certificates for short domains directly.
+
+bub then tells organizations to point their short domains to `cname.example.com` instead of `ORIGIN`. Because that target isn't proxied by Cloudflare, domains on any Cloudflare account (set to **DNS only**) or any other DNS provider work without Error 1014.
+
+##### 2. Keep all traffic behind Cloudflare (Cloudflare for SaaS)
+
+Use this when your server only accepts traffic from Cloudflare (for example, behind a Cloudflare-only firewall or a Cloudflare Tunnel) or you want to keep your server's IP hidden. [Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-saas/) includes 100 free custom hostnames:
+
+1. Under **DNS → Records**, add a **Proxied** record for your fallback origin (such as `fallback.example.com`) pointing to your server (or route it through your Cloudflare Tunnel).
+2. Under **SSL/TLS → Custom Hostnames**, turn on **Cloudflare for SaaS** and set the **Fallback Origin** to `fallback.example.com`.
+3. Create an API token in Cloudflare with **Zone → SSL and Certificates → Edit** permission for that zone.
+4. Set up the connection from Cloudflare to bub in one of two ways:
+
+   - **With a Cloudflare Tunnel (`cloudflared`):** Route the fallback origin through the tunnel directly to `http://127.0.0.1:3000`. The tunnel encrypts origin traffic without needing an origin certificate on the server. Keep `XFF_DEPTH=1` in `.env` and start bub without Caddy (`docker compose up -d bub`).
+   - **With Caddy and a Cloudflare Origin Certificate:** Create an origin certificate under **SSL/TLS → Origin Server** for `example.com` and `*.example.com`, save it on the server, and add this to your Caddyfile (merging `servers` into your top block if you already have one):
 
 ```caddy
 {
@@ -127,18 +151,21 @@ If the server only accepts traffic from Cloudflare, use a certificate from Cloud
 	}
 }
 
-example.com, *.example.com {
+https:// {
 	tls /etc/caddy/certs/example.com.pem /etc/caddy/certs/example.com.key
 	reverse_proxy 127.0.0.1:3000
 }
 ```
 
-These are [Cloudflare's addresses](https://www.cloudflare.com/ips/), which rarely change. Then:
+These are [Cloudflare's addresses](https://www.cloudflare.com/ips/), which rarely change. Add `XFF_DEPTH=2` to `.env` and run `docker compose up -d bub`, since visitors pass two proxies (Cloudflare and Caddy).
 
-- Add `XFF_DEPTH=2` to `.env` and run `docker compose up -d bub`, since visitors now pass two proxies.
-- In Cloudflare, set the SSL/TLS mode to "Full (strict)" and the DNS records of bub and its short domains to "Proxied".
+Because Cloudflare sends the short domain — not `fallback.example.com` — as the TLS SNI when connecting to a fallback origin, a single origin certificate for `example.com` won't match external domains under **Full (strict)** (Error 526). Use **SSL/TLS → Overview → Full** with a single origin certificate (or keep **Full (strict)** if you use Cloudflare Enterprise's Origin Rules SNI override to set SNI to `fallback.example.com`, or if Caddy uses `on_demand_tls` to issue a certificate per domain).
 
-Subdomains of `example.com` then work without further changes on the server. Any other domain needs its own certificate and entry.
+5. In bub, open **Instance settings → Cloudflare for SaaS**, enter the **Zone ID** (from the zone's Overview page) and **API token**, and save. Leave **CNAME target** empty to use the fallback origin, or enter another proxied hostname on the zone.
+
+Once an organization proves ownership of a domain (`_bub.*` TXT record), bub registers it as a custom hostname in Cloudflare automatically and deletes it from Cloudflare when the domain or its organization is deleted. Unverified domains are never registered, so they don't count toward your quota.
+
+If you only ever add subdomains of `example.com` inside the same Cloudflare account, you can skip Cloudflare for SaaS, use **Full (strict)** with the `example.com` origin certificate, and replace `https://` in the Caddyfile above with `example.com, *.example.com`.
 
 ### Without Docker
 
@@ -159,9 +186,11 @@ To make a backup, run `node --env-file=.env src/commands/backup.ts > bub-backup.
 A domain needs two DNS records, which bub shows after you add it:
 
 - A TXT record proves that the domain is yours. Until bub finds it, the domain can't have links. This keeps organizations on the same instance from taking each other's domains.
-- A CNAME or A record sends visitors to the server that bub runs on.
+- A CNAME or A record sends visitors to the server that bub runs on. By default this points to `ORIGIN`; set `DOMAIN_TARGET` in `.env` to point short domains to an unproxied hostname or IP address instead, or turn on [Cloudflare for SaaS](#2-keep-all-traffic-behind-cloudflare-cloudflare-for-saas) under Instance settings when bub only accepts traffic through Cloudflare.
 
-To check the second one, bub opens the domain itself. Some networks don't let a server reach its own public address, so bub can report that a domain doesn't lead to it although it works for everyone else. Links work either way.
+If the short domain's DNS is on Cloudflare, set Proxy status to **DNS only** (grey cloud) so Caddy can issue a certificate for it — or, when the instance uses Cloudflare for SaaS, start with **DNS only** until Cloudflare finishes issuing the certificate after ownership is confirmed.
+
+To check the second record, bub opens the domain itself and reports common Cloudflare misconfigurations directly (such as Error 1014 when CNAMEing to a proxied domain in another account, Error 1000 when pointing an A record at a Cloudflare IP, or SSL errors). Some networks don't let a server reach its own public address, so bub can report that a domain doesn't lead to it although it works for everyone else. Links work either way.
 
 Names ending in `.localhost` need neither record.
 

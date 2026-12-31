@@ -73,12 +73,12 @@ test.each([
 	await bub.setOutdated(hostname, address);
 	await bub.setOutdated(`_bub.${hostname}`, null);
 	expect(await verify('owner', page)).toMatchObject({ status: 400 });
-	expect(await findings(page)).toContainEqual(finding(false));
+	expect(await findings(page)).toContainEqual(finding('unreachable'));
 
 	await bub.publish(`_bub.${hostname}`, [recordFor(page)]);
 	await bub.pointHere(hostname);
 	expect(await verify('owner', page)).toMatchObject({ status: 200 });
-	expect(await findings(page)).toContainEqual(finding(true));
+	expect(await findings(page)).toContainEqual(finding('ok'));
 });
 
 /** What bub finds out about a domain. It arrives after the page itself, on lines of its own. */
@@ -92,10 +92,10 @@ const finding = (value: unknown) => expect.objectContaining({ data: [value] }) a
 
 test('bub tells whether a domain leads to it', async () => {
 	const page = await claim('owner', 'visited.example');
-	expect(await findings(page)).toContainEqual(finding(false));
+	expect(await findings(page)).toContainEqual(finding('unreachable'));
 
 	await bub.pointHere('visited.example');
-	expect(await findings(page)).toContainEqual(finding(true));
+	expect(await findings(page)).toContainEqual(finding('ok'));
 
 	// Another bub answers too, but as itself.
 	const own = await bub.open('visited.example', '/.well-known/bub');
@@ -104,6 +104,30 @@ test('bub tells whether a domain leads to it', async () => {
 	await other.stop();
 	expect(own.headers['x-bub-instance']).toBeTruthy();
 	expect(foreign.headers['x-bub-instance']).not.toBe(own.headers['x-bub-instance']);
+});
+
+describe('bub detects Cloudflare routing errors', () => {
+	test.each([
+		{
+			hostname: 'cf1014.example',
+			probe: { status: 403, body: '<h1>Error 1014</h1><p>CNAME Cross-User Banned</p>' },
+			expected: 'cloudflare-1014'
+		},
+		{
+			hostname: 'cf1000.example',
+			probe: { status: 403, body: '<h1>Error 1000</h1><p>DNS points to prohibited IP</p>' },
+			expected: 'cloudflare-1000'
+		},
+		{
+			hostname: 'cfssl.example',
+			probe: { status: 526, body: 'Invalid SSL certificate' },
+			expected: 'cloudflare-ssl'
+		}
+	])('$expected', async ({ hostname, probe, expected }) => {
+		const page = await claim('owner', hostname);
+		await bub.setCloudflareProbe(hostname, probe);
+		expect(await findings(page)).toContainEqual(finding(expected));
+	});
 });
 
 describe('bub recognizes Cloudflare', () => {
@@ -191,4 +215,163 @@ test('a domain can be added once per organization', async () => {
 	expect(
 		await people.owner.submit('/o/owner/domains', { hostname: 'twice.example' })
 	).toMatchObject({ status: 400 });
+});
+
+describe('DOMAIN_TARGET overrides the DNS record shown for short domains', () => {
+	test.each([
+		{ target: 'cname.bub.example', recordType: 'CNAME' },
+		{ target: '203.0.113.10', recordType: 'A' }
+	])('$recordType -> $target', async ({ target, recordType }) => {
+		const instance = await startInstance({ DOMAIN_TARGET: target });
+		try {
+			const admin = await instance.signUp('targetadmin');
+			await instance.createOrganization(admin, 'targetorg');
+			const reply = await admin.submit('/o/targetorg/domains', { hostname: 'go.custom.example' });
+			expect(reply.status).toBe(303);
+			const body = (await admin.get(reply.location!)).body;
+			expect(body).toContain(`Add this ${recordType} record`);
+			expect(body).toContain(target);
+		} finally {
+			await instance.stop();
+		}
+	});
+});
+
+test('Cloudflare for SaaS registers verified domains and removes deleted ones', async () => {
+	const instance = await startInstance();
+	try {
+		const admin = await instance.signUp('cfadmin');
+		await instance.createOrganization(admin, 'cforg');
+
+		// Bad token is refused.
+		const badToken = await admin.submit('/admin?/cloudflareSaas', {
+			zoneId: 'zone123',
+			apiToken: 'wrong',
+			cnameTarget: ''
+		});
+		expect(badToken.status).toBe(400);
+		expect(badToken.body).toContain('rejected the token');
+
+		// Valid token with empty CNAME target uses the zone's fallback origin.
+		const saved = await admin.submit('/admin?/cloudflareSaas', {
+			zoneId: 'zone123',
+			apiToken: 'cf-secret',
+			cnameTarget: ''
+		});
+		expect(saved.status).toBe(200);
+
+		const created = await admin.submit('/o/cforg/domains', { hostname: 'go.saas.example' });
+		expect(created.status).toBe(303);
+		const page = created.location!;
+		const html = (await admin.get(page)).body;
+		expect(html).toContain('fallback.bub.example');
+		expect(html).not.toContain('add an A record with the IP address');
+
+		// Unverified domain isn't registered with Cloudflare yet.
+		expect((await instance.cloudflareState()).zones).toEqual({});
+
+		// Verifying registers the custom hostname.
+		await instance.publish('_bub.go.saas.example', [[`bub-verify=${page.split('/').pop()}`]]);
+		expect(await admin.submit(`${page}?/verify`)).toMatchObject({ status: 200 });
+		expect((await instance.cloudflareState()).zones).toEqual({
+			zone123: { 'zone123-cf-1': 'go.saas.example' }
+		});
+
+		// Switching to another zone removes registrations from the old zone and registers them in the new one.
+		expect(
+			await admin.submit('/admin?/cloudflareSaas', {
+				zoneId: 'zone456',
+				apiToken: 'cf-secret-2',
+				cnameTarget: ''
+			})
+		).toMatchObject({ status: 200 });
+		expect((await instance.cloudflareState()).zones).toEqual({
+			zone123: {},
+			zone456: { 'zone456-cf-1': 'go.saas.example' }
+		});
+		expect((await admin.get(page)).body).toContain('fallback2.bub.example');
+
+		// Deleting the domain deletes the custom hostname in the new zone.
+		expect(await admin.submit(`${page}?/delete`)).toMatchObject({ status: 303 });
+		expect((await instance.cloudflareState()).zones.zone456).toEqual({});
+		expect((await instance.cloudflareState()).log).toEqual([
+			'POST zone123 go.saas.example',
+			'DELETE zone123 zone123-cf-1',
+			'POST zone456 go.saas.example',
+			'DELETE zone456 zone456-cf-1'
+		]);
+
+		// Deleting an organization also removes its domains from Cloudflare.
+		const second = await admin.submit('/o/cforg/domains', { hostname: 'go.orgdel.example' });
+		const secondPage = second.location!;
+		await instance.publish('_bub.go.orgdel.example', [
+			[`bub-verify=${secondPage.split('/').pop()}`]
+		]);
+		expect(await admin.submit(`${secondPage}?/verify`)).toMatchObject({ status: 200 });
+		expect(Object.values((await instance.cloudflareState()).zones.zone456)).toContain(
+			'go.orgdel.example'
+		);
+
+		expect(await admin.submit('/o/cforg/settings?/delete')).toMatchObject({ status: 303 });
+		expect((await instance.cloudflareState()).zones.zone456).toEqual({});
+
+		// Updating the CNAME target without re-entering the token keeps the saved token.
+		expect(
+			await admin.submit('/admin?/cloudflareSaas', {
+				zoneId: 'zone456',
+				apiToken: '',
+				cnameTarget: 'cname.bub.example'
+			})
+		).toMatchObject({ status: 200 });
+		expect((await admin.get('/admin')).body).toContain('cname.bub.example');
+
+		// Turning Cloudflare for SaaS off removes active registrations and clears stored IDs.
+		await instance.createOrganization(admin, 'offorg');
+		const third = await admin.submit('/o/offorg/domains', { hostname: 'go.off.example' });
+		const thirdPage = third.location!;
+		await instance.publish('_bub.go.off.example', [[`bub-verify=${thirdPage.split('/').pop()}`]]);
+		expect(await admin.submit(`${thirdPage}?/verify`)).toMatchObject({ status: 200 });
+		expect(Object.values((await instance.cloudflareState()).zones.zone456)).toContain(
+			'go.off.example'
+		);
+
+		expect(await admin.submit('/admin?/cloudflareSaasOff')).toMatchObject({ status: 200 });
+		expect((await instance.cloudflareState()).zones.zone456).toEqual({});
+		expect((await admin.get('/admin')).body).not.toContain('Turn Cloudflare for SaaS off');
+		expect(
+			instance.db
+				.prepare('SELECT cloudflare_hostname_id FROM domain WHERE hostname = ?')
+				.pluck()
+				.get('go.off.example')
+		).toBeNull();
+
+		// Deleting a domain while its Cloudflare registration is in flight cleans up the orphan.
+		expect(
+			await admin.submit('/admin?/cloudflareSaas', {
+				zoneId: 'zone123',
+				apiToken: 'cf-secret',
+				cnameTarget: ''
+			})
+		).toMatchObject({ status: 200 });
+		await instance.setCloudflareCreateDelay(400);
+		const racing = await admin.submit('/o/offorg/domains', { hostname: 'go.race.example' });
+		const racingPage = racing.location!;
+		await instance.publish('_bub.go.race.example', [[`bub-verify=${racingPage.split('/').pop()}`]]);
+		const verifying = admin.submit(`${racingPage}?/verify`);
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(await admin.submit(`${racingPage}?/delete`)).toMatchObject({ status: 303 });
+		// Non-JS submit re-renders the domain page after fail(400), which is now 404.
+		expect(await verifying).toMatchObject({ status: 404 });
+		// Only the earlier verified domain (`go.off.example`) remains registered; `go.race.example` was cleaned up.
+		expect((await instance.cloudflareState()).zones.zone123).toEqual({
+			'zone123-cf-1': 'go.off.example'
+		});
+		expect((await instance.cloudflareState()).log.slice(-2)).toEqual([
+			'POST zone123 go.race.example',
+			'DELETE zone123 zone123-cf-2'
+		]);
+		await instance.setCloudflareCreateDelay(0);
+	} finally {
+		await instance.stop();
+	}
 });

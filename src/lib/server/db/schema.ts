@@ -48,7 +48,9 @@ export const settings = sqliteTable('settings', {
 	/** The active email settings, encrypted because they hold credentials. Null means email is off. */
 	email: text('email'),
 	/** Email settings waiting for an administrator to confirm that a message arrived. */
-	emailPending: text('email_pending')
+	emailPending: text('email_pending'),
+	/** Cloudflare for SaaS credentials, encrypted because they hold an API token. Null when off. */
+	cloudflareSaas: text('cloudflare_saas')
 });
 
 /**
@@ -77,6 +79,8 @@ export const domain = sqliteTable(
 			.default('default'),
 		notFoundHtml: text('not_found_html').notNull().default(''),
 		notFoundUrl: text('not_found_url').notNull().default(''),
+		/** The custom hostname id in Cloudflare for SaaS, when registered there. */
+		cloudflareHostnameId: text('cloudflare_hostname_id'),
 		createdAt: createdAt()
 	},
 	(table) => [
