@@ -33,6 +33,7 @@
 	let deleting = $state(false);
 
 	let Icon = $derived(kind === 'tag' ? Tag : label.id === NO_FOLDER ? Inbox : Folder);
+	let links = $derived(`${resolve('/o/[org]', { org })}?${kind}=${label.id}`);
 	let noun = $derived(kind === 'tag' ? 'Tag' : 'Folder');
 </script>
 
@@ -46,17 +47,17 @@
 	</span>
 	<div class="min-w-0 flex-1">
 		<!-- eslint-disable svelte/no-navigation-without-resolve -- resolved, with a filter added -->
-		<a
-			class="name text-ink no-underline hover:underline"
-			href="{resolve('/o/[org]', { org })}?{kind}={label.id}"
-		>
-			{label.name}
-		</a>
+		<a class="name text-ink no-underline hover:underline" href={links}>{label.name}</a>
 		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{#if hint}<p class="text-sm text-faded">{hint}</p>{/if}
 	</div>
 	<div class="relative flex flex-none items-center gap-1.5">
-		<Badge icon={Link} count={label.links} label={label.links === 1 ? 'link' : 'links'} />
+		<Badge
+			icon={Link}
+			count={label.links}
+			label={label.links === 1 ? 'link' : 'links'}
+			href={links}
+		/>
 		{#if canEdit}
 			<ActionMenu
 				label="Actions for {label.name}"
