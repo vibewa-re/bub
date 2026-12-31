@@ -6,6 +6,7 @@
 	import TagSelect from '#lib/components/TagSelect.svelte';
 	import { isWholeKey } from '#lib/api/keys.ts';
 	import { SHAREX_EXTENSION, shareXConfig } from '#lib/api/sharex.ts';
+	import { download } from '#lib/download.ts';
 	import { NO_FOLDER, NO_FOLDER_NAME, type Folder, type Tag } from '#lib/labels.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
 
@@ -37,7 +38,7 @@
 	let folder = $state(NO_FOLDER);
 	let tagIds = $state<string[]>([]);
 
-	function download(event: SubmitEvent) {
+	function save(event: SubmitEvent) {
 		event.preventDefault();
 		const whole = key ?? typed.trim();
 		if (!isWholeKey(whole, prefix)) {
@@ -52,19 +53,16 @@
 			folderId: folder === NO_FOLDER ? null : folder,
 			tagIds
 		});
-		const url = URL.createObjectURL(new Blob([config], { type: 'application/octet-stream' }));
-		const link = document.createElement('a');
-		link.href = url;
-		link.download = `bub-${domain.hostname}${SHAREX_EXTENSION}`;
-		link.click();
-		// Some browsers only start reading it after the click.
-		setTimeout(() => URL.revokeObjectURL(url), 10_000);
+		download(
+			new Blob([config], { type: 'application/octet-stream' }),
+			`bub-${domain.hostname}${SHAREX_EXTENSION}`
+		);
 		toast('Config downloaded. Open it to add bub to ShareX.');
 		ondone();
 	}
 </script>
 
-<form class="form" onsubmit={download}>
+<form class="form" onsubmit={save}>
 	<p>Choose where the links that ShareX shortens go, then open the downloaded file.</p>
 	{#if key === null}
 		<div class="grid gap-1">

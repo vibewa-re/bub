@@ -138,6 +138,46 @@ describe('a password', () => {
 		expect(tableOf(await link.analytics(), 'Came from')).toEqual(['news.example: 1']);
 	});
 
+	test("only says whose link it is when the organization's admins want that", async () => {
+		const link = await addLink({ password });
+		const settings = '/o/market/settings';
+		const picture = new FormData();
+		const png = Buffer.from('\x89PNG\r\n\x1a\nicon', 'latin1');
+		picture.set('file', new Blob([png], { type: 'image/png' }), 'picture');
+		await owner.submit(`${settings}?/picture`, picture);
+		await owner.submit(`${settings}?/rename`, { name: 'Fish & <Chips>' });
+		const id = bub.db.prepare('SELECT id FROM picture').pluck().get() as string;
+		const icon = `/.well-known/bub/icon/${id}`;
+
+		expect((await link.open()).body).not.toMatch(/Fish|<header>/);
+		expect((await bub.open(host, icon)).status).toBe(404);
+
+		const saved = await owner.submit(`${settings}?/customization`, { showBranding: 'on' });
+		expect(saved.status).toBe(200);
+		for (const form of [undefined, { password: 'nope' }]) {
+			const { body } = await link.open({ form });
+			expect(body).toContain('<strong>Fish &amp; &lt;Chips></strong>');
+			expect(body).toContain(`<img src="${icon}" alt="">`);
+		}
+		expect(await bub.open(host, icon)).toMatchObject({
+			status: 200,
+			headers: { 'content-type': 'image/png', 'x-robots-tag': 'noindex' }
+		});
+
+		// Other organizations' domains don't serve it.
+		const other = await bub.createOrganization(owner, 'Other');
+		await owner.submit(`/o/${other}/domains`, { hostname: 'other.localhost' });
+		await owner.submit(`/o/${other}/settings?/customization`, { showBranding: 'on' });
+		expect((await bub.open('other.localhost', icon)).status).toBe(404);
+
+		await owner.submit(`${settings}?/removePicture`);
+		expect((await link.open()).body).toContain('<span aria-hidden="true">F</span>');
+
+		await owner.submit(`${settings}?/customization`);
+		expect((await link.open()).body).not.toContain('<header>');
+		await owner.submit(`${settings}?/rename`, { name: 'Market' });
+	});
+
 	test('stays when left empty, and locks everyone out again when changed', async () => {
 		const link = await addLink({ password });
 		const headers = { cookie: cookieOf(await link.open({ form: { password } })) };

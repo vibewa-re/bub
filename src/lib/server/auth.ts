@@ -131,7 +131,20 @@ const createAuth = (withEmail: boolean) =>
 					Promise.resolve(canCreateOrganization(user as { isAdmin?: boolean })),
 				invitationExpiresIn: 7 * 24 * 60 * 60,
 				cancelPendingInvitationsOnReInvite: true,
-				roles: { admin: adminAc, editor: memberAc, viewer: memberAc }
+				roles: { admin: adminAc, editor: memberAc, viewer: memberAc },
+				schema: {
+					organization: {
+						additionalFields: {
+							/** Whether pages for visitors, such as the one that asks for a password, show its name and icon. */
+							showBranding: {
+								type: 'boolean',
+								required: true,
+								defaultValue: false,
+								input: false
+							}
+						}
+					}
+				}
 			}),
 			twoFactor({
 				// Tells several instances apart in an authenticator app.

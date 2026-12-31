@@ -1,0 +1,1 @@
+ALTER TABLE `organization` ADD `show_branding` integer DEFAULT false NOT NULL;

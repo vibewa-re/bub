@@ -7,6 +7,7 @@ import { requireUser } from '#lib/server/access.ts';
 import { text } from '#lib/server/form.ts';
 import { refusalAsFailure } from '#lib/server/refusal.ts';
 import { canCreateOrganization } from '#lib/server/settings.ts';
+import { slugFrom } from '#lib/slug.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {
@@ -20,12 +21,7 @@ export const actions: Actions = {
 		const name = text(await request.formData(), 'name').trim();
 		if (!name) return fail(400, { message: 'Enter a name.' });
 
-		const base =
-			name
-				.normalize('NFKD')
-				.toLowerCase()
-				.replace(/[^a-z0-9]+/g, '-')
-				.replace(/^-+|-+$/g, '') || 'org';
+		const base = slugFrom(name) || 'org';
 		const taken = db
 			.select({ id: organization.id })
 			.from(organization)

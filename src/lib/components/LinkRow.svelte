@@ -4,6 +4,7 @@
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
 	import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 	import Pencil from '@lucide/svelte/icons/pencil';
+	import QrCode from '@lucide/svelte/icons/qr-code';
 	import Split from '@lucide/svelte/icons/split';
 	import Trash from '@lucide/svelte/icons/trash';
 	import { resolve } from '$app/paths';
@@ -15,6 +16,7 @@
 	import EditLinkDialog from '#lib/components/EditLinkDialog.svelte';
 	import LinkOptionIcons from '#lib/components/LinkOptionIcons.svelte';
 	import LinkTags from '#lib/components/LinkTags.svelte';
+	import QrCodeDialog from '#lib/components/QrCodeDialog.svelte';
 	import SiteIcon from '#lib/components/SiteIcon.svelte';
 	import UserAvatar from '#lib/components/UserAvatar.svelte';
 	import type { Folder, Tag } from '#lib/labels.ts';
@@ -32,6 +34,7 @@
 	let {
 		link,
 		org,
+		icon,
 		domains,
 		folders,
 		tags,
@@ -51,6 +54,8 @@
 			tags: Tag[];
 		} & LinkOptions;
 		org: string;
+		/** The address of the organization's icon, if it has one. */
+		icon?: string;
 		/** Where its aliases can be. */
 		domains: { id: string; hostname: string }[];
 		folders: Folder[];
@@ -59,6 +64,7 @@
 		canEdit: boolean;
 	} = $props();
 
+	let showingCode = $state(false);
 	let editing = $state(false);
 	let deleting = $state(false);
 	let archiving = $state<HTMLFormElement>();
@@ -185,22 +191,29 @@
 				bind:this={archiving}
 				{@attach saving(archived ? 'Link unarchived' : 'Link archived')}
 			></form>
-			<ActionMenu
-				label="Actions for {name}"
-				title={name}
-				actions={[
-					{ icon: Pencil, label: 'Edit', run: () => (editing = true) },
-					{
-						icon: archived ? ArchiveRestore : Archive,
-						label: archived ? 'Unarchive' : 'Archive',
-						run: () => archiving?.requestSubmit()
-					},
-					{ icon: Trash, label: 'Delete', danger: true, run: () => (deleting = true) }
-				]}
-			/>
 		{/if}
+		<ActionMenu
+			label="Actions for {name}"
+			title={name}
+			actions={[
+				{ icon: QrCode, label: 'QR code', run: () => (showingCode = true) },
+				...(canEdit
+					? [
+							{ icon: Pencil, label: 'Edit', run: () => (editing = true) },
+							{
+								icon: archived ? ArchiveRestore : Archive,
+								label: archived ? 'Unarchive' : 'Archive',
+								run: () => archiving?.requestSubmit()
+							},
+							{ icon: Trash, label: 'Delete', danger: true, run: () => (deleting = true) }
+						]
+					: [])
+			]}
+		/>
 	</div>
 </li>
+
+<QrCodeDialog bind:open={showingCode} address={main} {icon} />
 
 {#if canEdit}
 	<EditLinkDialog bind:open={editing} {address} {domains} {folders} {tags} {link} />
