@@ -13,6 +13,7 @@ import { db } from '#lib/server/db/index.ts';
 import { user } from '#lib/server/db/schema.ts';
 import { changeEmail } from '#lib/server/email-change.ts';
 import { text } from '#lib/server/form.ts';
+import { listOwnGrants, revokeGrant } from '#lib/server/oauth/grants.ts';
 import { chosenPicture, removePicture, savePicture } from '#lib/server/pictures.ts';
 import {
 	authenticatorSetup,
@@ -32,6 +33,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		twoFactor,
 		recoveryCodesLeft: twoFactor ? (await recoveryCodes(id)).length : 0,
 		passkeys: listPasskeys(id),
+		apps: listOwnGrants(id),
 		blockers: deletionBlockers(id)
 	};
 };
@@ -120,6 +122,10 @@ export const actions: Actions = {
 	removePasskey: async (event) => {
 		const { id } = requireUser(event.locals);
 		removePasskey(id, text(await event.request.formData(), 'passkey'));
+	},
+	disconnectApp: async (event) => {
+		const { id } = requireUser(event.locals);
+		revokeGrant(text(await event.request.formData(), 'id'), { userId: id });
 	},
 	delete: async (event) => {
 		const { id } = requireUser(event.locals);

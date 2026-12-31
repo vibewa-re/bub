@@ -12,7 +12,8 @@
 		class: look = 'input flex items-center justify-between gap-2 text-left'
 	}: {
 		name: string;
-		options: { value: Value; label: string }[];
+		/** A `logo` is a path in a box of 24 by 24, as in `logos.ts`. */
+		options: { value: Value; label: string; logo?: string }[];
 		value: Value;
 		/** Only needed outside a `<label>`. */
 		label?: string;
@@ -21,8 +22,15 @@
 		class?: string;
 	} = $props();
 
-	let selected = $derived(options.find((option) => option.value === value)?.label);
+	let chosen = $derived(options.find((option) => option.value === value));
+	let selected = $derived(chosen?.label);
 </script>
+
+{#snippet logo(path: string)}
+	<svg class="size-5 flex-none fill-current" viewBox="0 0 24 24" aria-hidden="true">
+		<path d={path} />
+	</svg>
+{/snippet}
 
 <Select.Root
 	type="single"
@@ -32,7 +40,8 @@
 	{onValueChange}
 >
 	<Select.Trigger class={look} aria-label={label && `${label}: ${selected}`}>
-		<span class="truncate">{selected}</span>
+		{#if chosen?.logo}{@render logo(chosen.logo)}{/if}
+		<span class="mr-auto truncate">{selected}</span>
 		<ChevronDown class="size-5 flex-none text-faded" />
 	</Select.Trigger>
 	<Select.Portal>
@@ -44,6 +53,7 @@
 			{#each options as option (option.value)}
 				<Select.Item class="menu-link cursor-pointer" value={option.value} label={option.label}>
 					{#snippet children({ selected })}
+						{#if option.logo}{@render logo(option.logo)}{/if}
 						<span class="truncate">{option.label}</span>
 						{#if selected}<Check class="ml-auto" />{/if}
 					{/snippet}

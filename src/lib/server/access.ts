@@ -13,6 +13,10 @@ export const isRole = (value: string): value is Role => Object.hasOwn(rank, valu
 const levelOf = (roles: string) =>
 	Math.max(...roles.split(',').map((role) => rank[role as Role] ?? 0));
 
+/** The most that someone's roles in an organization make them. */
+export const roleOf = (roles: string) =>
+	(Object.keys(rank) as Role[]).find((role) => rank[role] === levelOf(roles)) ?? 'viewer';
+
 export const isAdminRole = (roles: string) => levelOf(roles) >= rank.admin;
 
 export function requireUser(locals: App.Locals) {
@@ -42,6 +46,15 @@ export function listOrganizations(email: string) {
 export function homePath(email: string): string {
 	const organizations = listOrganizations(email);
 	return organizations.length === 1 ? `/o/${organizations[0].slug}` : '/o';
+}
+
+/**
+ * Where logging in leads back to instead of home, going by `next` in the address. Only the page
+ * that asks whether an app gets access sends people to log in like that, so nothing else is taken.
+ */
+export function continuation(url: URL): string | null {
+	const next = url.searchParams.get('next');
+	return next?.startsWith('/oauth/authorize?') ? next : null;
 }
 
 /**

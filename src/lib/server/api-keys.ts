@@ -81,17 +81,9 @@ export const revokeKey = (organizationId: string, id: string) =>
 		.where(and(eq(apiKey.id, id), eq(apiKey.organizationId, organizationId)))
 		.run().changes > 0;
 
-export type KeyHolder = {
-	keyId: string;
-	/** Null for a key that may do everything. */
-	scopes: Scope[] | null;
-	organization: { id: string; name: string; slug: string };
-};
-
-/** Whose key a request comes with, going by its `Authorization` header, or null if nobody's. */
-export function findKeyHolder(headers: Headers): KeyHolder | null {
-	const [, key] = /^Bearer +(\S+)$/i.exec(headers.get('authorization')?.trim() ?? '') ?? [];
-	if (!key?.startsWith(START)) return null;
+/** Whose key this is and what it is limited to, or null if it is nobody's. */
+export function findKeyHolder(key: string) {
+	if (!key.startsWith(START)) return null;
 
 	const found = db
 		.select({
@@ -119,5 +111,6 @@ export function findKeyHolder(headers: Headers): KeyHolder | null {
 		.run();
 
 	const { keyId, scopes, ...holder } = found;
-	return { keyId, scopes, organization: holder };
+	void keyId;
+	return { scopes, organization: holder, userId: null };
 }

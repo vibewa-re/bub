@@ -39,7 +39,7 @@ const program =
 
 /** Creates a key for everything, or one that is limited to scopes such as `links:read`. */
 async function createKey(admin: Visitor, slug: string, scopes?: string[], name = 'Test') {
-	const reply = await admin.submit(`/o/${slug}/api-keys?/create`, {
+	const reply = await admin.submit(`/o/${slug}/settings/api-keys?/create`, {
 		name,
 		permissions: scopes ? 'restricted' : 'full',
 		...Object.fromEntries(
@@ -97,7 +97,7 @@ describe('an API key', () => {
 
 	test('is only shown once, and stored as a hash', async () => {
 		const key = await createKey(owner, 'market', undefined, 'Shown once');
-		expect((await owner.get('/o/market/api-keys')).body).not.toContain(key);
+		expect((await owner.get('/o/market/settings/api-keys')).body).not.toContain(key);
 		expect(JSON.stringify(bub.db.prepare('SELECT * FROM api_key').all())).not.toContain(key);
 	});
 
@@ -141,10 +141,10 @@ describe('an API key', () => {
 		}
 		expect([linkRows(), bub.db.prepare('SELECT * FROM tag').all()]).toEqual(before);
 
-		const page = await owner.get('/o/market/api-keys');
+		const page = await owner.get('/o/market/settings/api-keys');
 		expect(page.body).toContain('Links: read and write · Tags: read');
 		expect(page.body).toContain('by Owner');
-		const nothing = await owner.submit('/o/market/api-keys?/create', {
+		const nothing = await owner.submit('/o/market/settings/api-keys?/create', {
 			name: 'Nothing',
 			permissions: 'restricted'
 		});
@@ -158,7 +158,7 @@ describe('an API key', () => {
 			.prepare<[], { id: string }>("SELECT id FROM api_key WHERE name = 'Doomed'")
 			.get()!;
 
-		await owner.submit('/o/market/api-keys?/revoke', { id });
+		await owner.submit('/o/market/settings/api-keys?/revoke', { id });
 		expect((await program(key)('GET', '/organization')).status).toBe(401);
 	});
 
@@ -199,8 +199,8 @@ describe('an API key', () => {
 		expect((await editor.submit(`/invite/${invitation}`)).status).toBe(303);
 		const before = bub.db.prepare('SELECT * FROM api_key').all();
 
-		expect((await editor.get('/o/market/api-keys')).status).toBe(403);
-		const created = await editor.submit('/o/market/api-keys?/create', {
+		expect((await editor.get('/o/market/settings/api-keys')).status).toBe(403);
+		const created = await editor.submit('/o/market/settings/api-keys?/create', {
 			name: 'Sneaky',
 			permissions: 'full'
 		});
@@ -212,18 +212,18 @@ describe('an API key', () => {
 describe('the config for ShareX', () => {
 	test('is offered with new keys that can change links', async () => {
 		const create = (fields: Record<string, string>) =>
-			owner.submit('/o/market/api-keys?/create', { name: 'ShareX', ...fields });
+			owner.submit('/o/market/settings/api-keys?/create', { name: 'ShareX', ...fields });
 		const offer = 'Use it with ShareX';
 
 		expect((await create({ permissions: 'full' })).body).toContain(offer);
 		const limited = { permissions: 'restricted' };
 		expect((await create({ ...limited, 'scope-links': 'write' })).body).toContain(offer);
 		expect((await create({ ...limited, 'scope-links': 'read' })).body).not.toContain(offer);
-		expect((await owner.get('/o/market/api-keys')).body).not.toContain(offer);
+		expect((await owner.get('/o/market/settings/api-keys')).body).not.toContain(offer);
 
 		const homeless = await bub.signUp('Homeless');
 		await bub.createOrganization(homeless, 'Homeless');
-		const reply = await homeless.submit('/o/homeless/api-keys?/create', {
+		const reply = await homeless.submit('/o/homeless/settings/api-keys?/create', {
 			name: 'ShareX',
 			permissions: 'full'
 		});

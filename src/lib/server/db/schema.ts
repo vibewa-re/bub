@@ -13,7 +13,7 @@ import type { Scope } from '../../api/keys';
 import { tagColors } from '../../labels';
 import { locationSources } from '../../location-sources';
 import { siteIconSources } from '../../site-icons';
-import { organization, user } from './auth.schema';
+import { member, organization, user } from './auth.schema';
 
 export * from './auth.schema';
 
@@ -193,6 +193,134 @@ export const apiKey = sqliteTable(
 		createdAt: createdAt()
 	},
 	(table) => [index('api_key_organization_idx').on(table.organizationId)]
+);
+
+/**
+ * A program that asks people for access to an organization of theirs, as OAuth has it. One with an
+ * organization was registered by its admins. One without registered itself, the way programs
+ * that speak MCP do, and anyone can do that.
+ */
+export const oauthClient = sqliteTable(
+	'oauth_client',
+	{
+		/** The `client_id`. */
+		id: id(),
+		organizationId: text('organization_id').references(() => organization.id, {
+			onDelete: 'cascade'
+		}),
+		name: text('name').notNull(),
+		/** SHA-256 of the secret. Null for a program that can't keep one, which goes by PKCE alone. */
+		secretHash: text('secret_hash'),
+		/** Where people may be sent back to with what gives access. */
+		redirectUris: text('redirect_uris', { mode: 'json' }).$type<string[]>().notNull(),
+		createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+		/** When someone last let it in. One that registered itself is forgotten long after that. */
+		usedAt: integer('used_at', { mode: 'timestamp_ms' }),
+		createdAt: createdAt()
+	},
+	(table) => [index('oauth_client_organization_idx').on(table.organizationId)]
+);
+
+/**
+ * That someone let a program into an organization they belong to. What the program can do with
+ * it is never more than the scopes of its tokens, and never more than that person can do there at
+ * the time. It goes with the membership, so it is gone for good once they leave or are removed,
+ * however that happens, and joining again doesn't bring it back.
+ */
+export const oauthGrant = sqliteTable(
+	'oauth_grant',
+	{
+		id: id(),
+		clientId: text('client_id')
+			.notNull()
+			.references(() => oauthClient.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		organizationId: text('organization_id')
+			.notNull()
+			.references(() => organization.id, { onDelete: 'cascade' }),
+		memberId: text('member_id')
+			.notNull()
+			.references(() => member.id, { onDelete: 'cascade' }),
+		/** Only roughly, because it isn't written on every request. */
+		lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+		createdAt: createdAt()
+	},
+	(table) => [
+		uniqueIndex('oauth_grant_client_user_organization_idx').on(
+			table.clientId,
+			table.userId,
+			table.organizationId
+		),
+		index('oauth_grant_user_idx').on(table.userId),
+		index('oauth_grant_organization_idx').on(table.organizationId),
+		index('oauth_grant_member_idx').on(table.memberId)
+	]
+);
+
+/** What a program gets when someone lets it in, to trade for tokens within minutes. */
+export const oauthCode = sqliteTable('oauth_code', {
+	/** SHA-256 of the code. */
+	hash: text('hash').primaryKey(),
+	grantId: text('grant_id')
+		.notNull()
+		.references(() => oauthGrant.id, { onDelete: 'cascade' }),
+	/** Where the code was sent, which the program has to name again. */
+	redirectUri: text('redirect_uri').notNull(),
+	/** The PKCE challenge: only who knows what it was made from can use the code. */
+	challenge: text('challenge').notNull(),
+	/** What the person agreed to when this code was made, which its tokens keep. */
+	scopes: text('scopes', { mode: 'json' }).$type<Scope[]>().notNull(),
+	expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull()
+});
+
+/**
+ * An access token and the refresh token that replaces both. A program that is set up in several
+ * places has a row for each.
+ */
+export const oauthToken = sqliteTable(
+	'oauth_token',
+	{
+		id: id(),
+		grantId: text('grant_id')
+			.notNull()
+			.references(() => oauthGrant.id, { onDelete: 'cascade' }),
+		/** SHA-256, as for API keys. */
+		accessHash: text('access_hash').notNull().unique(),
+		accessExpiresAt: integer('access_expires_at', { mode: 'timestamp_ms' }).notNull(),
+		refreshHash: text('refresh_hash').notNull().unique(),
+		refreshExpiresAt: integer('refresh_expires_at', { mode: 'timestamp_ms' }).notNull(),
+		/**
+		 * What these tokens can do, as agreed to when they were first given out. Agreeing to
+		 * something else later, for the same program somewhere else, doesn't change it.
+		 */
+		scopes: text('scopes', { mode: 'json' }).$type<Scope[]>().notNull(),
+		/** SHA-256 of the code they came from. Whoever sends that code again ends them. */
+		codeHash: text('code_hash').notNull().unique(),
+		createdAt: createdAt()
+	},
+	(table) => [index('oauth_token_grant_idx').on(table.grantId)]
+);
+
+/**
+ * The refresh tokens that were replaced. Whoever still sends one may have stolen it, or had it
+ * stolen, so the tokens that came of it stop working.
+ */
+export const oauthSpentToken = sqliteTable(
+	'oauth_spent_token',
+	{
+		/** SHA-256 of the replaced refresh token. */
+		hash: text('hash').primaryKey(),
+		tokenId: text('token_id')
+			.notNull()
+			.references(() => oauthToken.id, { onDelete: 'cascade' }),
+		/** When it was replaced. Right after that, a second request with it is no theft. */
+		spentAt: integer('spent_at', { mode: 'timestamp_ms' }).notNull(),
+		/** When it would have stopped working anyway, after which nobody needs to know of it. */
+		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(table) => [index('oauth_spent_token_token_idx').on(table.tokenId)]
 );
 
 /**

@@ -113,7 +113,7 @@ describe('with signups by invitation only', () => {
 
 	test('refuses cancelled and expired invitations', async () => {
 		const cancelled = await bub.invite(admin, slug, 'cancelled@example.com');
-		await admin.submit(`/o/${slug}/members?/cancel`, { invitation: cancelled });
+		await admin.submit(`/o/${slug}/settings/members?/cancel`, { invitation: cancelled });
 		const expired = await bub.invite(admin, slug, 'expired@example.com');
 		bub.db
 			.prepare('UPDATE invitation SET expires_at = ? WHERE id = ?')

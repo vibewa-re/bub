@@ -146,7 +146,7 @@ const views: Action[] = [
 	{
 		name: 'see the members',
 		allowed: members,
-		prepare: () => Promise.resolve((person) => person.get(`/o/${slug}/members`))
+		prepare: () => Promise.resolve((person) => person.get(`/o/${slug}/settings/members`))
 	},
 	{
 		name: 'open the settings of a domain',
@@ -315,7 +315,7 @@ const changes: Action[] = [
 		prepare: () => {
 			const email = emailOf(unique('invited'));
 			return Promise.resolve((person) =>
-				person.submit(`/o/${slug}/members?/invite`, { email, role: 'admin' })
+				person.submit(`/o/${slug}/settings/members?/invite`, { email, role: 'admin' })
 			);
 		}
 	},
@@ -324,7 +324,7 @@ const changes: Action[] = [
 		allowed: admins,
 		prepare: async () => {
 			const invitation = await bub.invite(owner, slug, emailOf(unique('invited')));
-			return (person) => person.submit(`/o/${slug}/members?/cancel`, { invitation });
+			return (person) => person.submit(`/o/${slug}/settings/members?/cancel`, { invitation });
 		}
 	},
 	{
@@ -332,7 +332,8 @@ const changes: Action[] = [
 		allowed: admins,
 		prepare: async () => {
 			const member = await addMember();
-			return (person) => person.submit(`/o/${slug}/members?/role`, { member, role: 'editor' });
+			return (person) =>
+				person.submit(`/o/${slug}/settings/members?/role`, { member, role: 'editor' });
 		}
 	},
 	{
@@ -340,7 +341,7 @@ const changes: Action[] = [
 		allowed: admins,
 		prepare: async () => {
 			const member = await addMember();
-			return (person) => person.submit(`/o/${slug}/members?/remove`, { member });
+			return (person) => person.submit(`/o/${slug}/settings/members?/remove`, { member });
 		}
 	},
 	{
@@ -409,9 +410,9 @@ describe.each(roles)('in an organization, as %s', (role) => {
 test('only admins see the invitation links', async () => {
 	const invitation = await bub.invite(owner, slug, emailOf(unique('invited')));
 
-	expect((await people.admin.get(`/o/${slug}/members`)).body).toContain(invitation);
-	expect((await people.editor.get(`/o/${slug}/members`)).body).not.toContain(invitation);
-	expect((await people.viewer.get(`/o/${slug}/members`)).body).not.toContain(invitation);
+	expect((await people.admin.get(`/o/${slug}/settings/members`)).body).toContain(invitation);
+	expect((await people.editor.get(`/o/${slug}/settings/members`)).body).not.toContain(invitation);
+	expect((await people.viewer.get(`/o/${slug}/settings/members`)).body).not.toContain(invitation);
 });
 
 test.each(['viewer', 'editor', 'outsider'] as const)(
@@ -478,9 +479,9 @@ test('an admin of one organization has no reach into another', async () => {
 		),
 		outsider.submit('/o/elsewhere/folders?/save', { id: folder, name: 'Taken over' }),
 		outsider.submit('/o/elsewhere/tags?/save', { id: tag, name: 'Taken over', color: 'red' }),
-		outsider.submit('/o/elsewhere/members?/cancel', { invitation }),
-		outsider.submit('/o/elsewhere/members?/role', { member, role: 'admin' }),
-		outsider.submit('/o/elsewhere/members?/remove', { member })
+		outsider.submit('/o/elsewhere/settings/members?/cancel', { invitation }),
+		outsider.submit('/o/elsewhere/settings/members?/role', { member, role: 'admin' }),
+		outsider.submit('/o/elsewhere/settings/members?/remove', { member })
 	]);
 
 	for (const reply of replies) expect(reply.status).toBeGreaterThanOrEqual(400);
@@ -498,8 +499,8 @@ test('an organization keeps at least one admin', async () => {
 		.get(bub.userId('Founder'))!.id;
 	const before = contents();
 
-	await founder.submit(`/o/${own}/members?/role`, { member, role: 'viewer' });
-	await founder.submit(`/o/${own}/members?/remove`, { member });
+	await founder.submit(`/o/${own}/settings/members?/role`, { member, role: 'viewer' });
+	await founder.submit(`/o/${own}/settings/members?/remove`, { member });
 
 	expect(contents()).toEqual(before);
 });

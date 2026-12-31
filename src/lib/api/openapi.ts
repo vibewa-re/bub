@@ -1,6 +1,7 @@
 /** Describes the API as an OpenAPI document, worked out from the list of operations. */
 import * as z from 'zod';
 import { API_BASE, scopes } from './keys.ts';
+import { OAUTH_PATHS } from '../oauth.ts';
 import { ErrorBody, operations, type ErrorCode, type Operation } from './operations.ts';
 
 type Json = Record<string, unknown>;
@@ -39,9 +40,14 @@ no address names it. Send it with every request:
 
     Authorization: Bearer bub_…
 
+An app that people log in to sends an access token the same way. It gets one from the OAuth \
+server of this instance, which \`/.well-known/oauth-authorization-server\` describes: with the \
+authorization code flow and PKCE, for the organization that the person chooses. Such a token can \
+do what that member can, or less.
+
 A key can do everything, or be limited to scopes: ${scopes.map((scope) => `\`${scope}\``).join(', ')}. \
 A \`write\` scope includes its \`read\`. Each operation says which scope it needs, and a key \
-without it is refused with \`forbidden\`.
+or token without it is refused with \`forbidden\`.
 
 ## Requests and answers
 
@@ -126,14 +132,17 @@ export function openApiDocument(origin: string) {
 		const { body, response } = operation;
 		const details = [
 			operation.description,
-			operation.scope && `A key that is limited to scopes needs \`${operation.scope}\`.`
+			operation.scope &&
+				`A key that is limited to scopes needs \`${operation.scope}\`, and so does an app.`
 		].filter(Boolean);
+
+		const scope = operation.scope ? [operation.scope] : [];
 
 		(paths[operation.path] ??= {})[operation.method.toLowerCase()] = {
 			operationId,
 			tags: [operation.group],
 			summary: operation.summary,
-			security: [{ key: operation.scope ? [operation.scope] : [] }],
+			security: [{ key: scope }, { oauth: scope }],
 			...(details.length > 0 && { description: details.join(' ') }),
 			parameters: [
 				...parametersOf(operation.params, 'path', schemas),
@@ -164,7 +173,7 @@ export function openApiDocument(origin: string) {
 		openapi: '3.1.0',
 		info: { title: 'bub API', version: '1.0.0', description },
 		servers: [{ url: new URL(API_BASE, origin).href }],
-		security: [{ key: [] }],
+		security: [{ key: [] }, { oauth: [] }],
 		tags: [...groups].map((name) => ({ name })),
 		paths,
 		components: {
@@ -175,6 +184,23 @@ export function openApiDocument(origin: string) {
 					description:
 						"A key from the organization's API keys page. What an operation lists here are " +
 						'the scopes it needs.'
+				},
+				oauth: {
+					type: 'oauth2',
+					description: 'For apps that people log in to. The token is for one organization.',
+					flows: {
+						authorizationCode: {
+							authorizationUrl: new URL(OAUTH_PATHS.authorize, origin).href,
+							tokenUrl: new URL(OAUTH_PATHS.token, origin).href,
+							refreshUrl: new URL(OAUTH_PATHS.token, origin).href,
+							scopes: Object.fromEntries(
+								scopes.map((scope) => {
+									const [area, level] = scope.split(':');
+									return [scope, level === 'write' ? `Change the ${area}` : `Read the ${area}`];
+								})
+							)
+						}
+					}
 				}
 			},
 			responses: Object.fromEntries(

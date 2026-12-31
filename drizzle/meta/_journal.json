@@ -141,6 +141,13 @@
       "when": 1798649671144,
       "tag": "0019_branding",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1798694819091,
+      "tag": "0020_oauth",
+      "breakpoints": true
     }
   ]
 }

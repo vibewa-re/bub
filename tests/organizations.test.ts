@@ -118,7 +118,7 @@ test('domains and members are split into pages', async () => {
 	};
 	for (const [target, pattern] of [
 		['domains', /crowd\d+\.example\b/g],
-		['members', /crowd\d+@example\.com/g]
+		['settings/members', /crowd\d+@example\.com/g]
 	] as const) {
 		const first = await found(target, pattern);
 		const second = await found(`${target}?page=2`, pattern);

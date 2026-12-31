@@ -7,7 +7,11 @@
 	let { data, form }: PageProps = $props();
 
 	let recovery = $derived(page.url.searchParams.has('recovery'));
-	let invite = $derived(data.invite ? `invite=${data.invite.id}` : '');
+	// What the other pages of logging in have to know as well, to end up in the same place.
+	let next = $derived(page.url.searchParams.get('next'));
+	let invite = $derived(
+		data.invite ? `invite=${data.invite.id}` : next ? `next=${encodeURIComponent(next)}` : ''
+	);
 </script>
 
 <AuthForm title="One more step" action="Log in" message={form?.message}>
