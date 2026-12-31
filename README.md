@@ -93,7 +93,7 @@ bub then listens on `127.0.0.1:3000`. Set `BUB_PORT` in `.env` to use another po
 
 - send the traffic of bub's own domain and of all short domains there,
 - keep the original `Host` header, or links won't be found,
-- set `X-Forwarded-For` to the visitor's address, which the login rate limits and the [locations](#locations) rely on. With several proxies in a row, set `XFF_DEPTH` in `.env` to how many there are.
+- set `X-Forwarded-For` to the visitor's address, which the rate limits for logging in and for apps that register themselves, and the [locations](#locations), rely on. With several proxies in a row, set `XFF_DEPTH` in `.env` to how many there are.
 
 #### Caddy
 
@@ -225,7 +225,7 @@ Otherwise, while a link doesn't work, its address answers like one without a lin
 
 Programs can create, change and delete links, folders and tags, add, verify and delete domains, and read the analytics. The API is at `/api/v1` of your bub, such as `https://bub.example.com/api/v1`.
 
-An admin creates keys on the API keys page of an organization. A key belongs to the organization and not to whoever created it, so it goes on working when that person leaves. The page shows who created each key and when. bub shows the key itself once and stores only a hash.
+An admin creates keys on the API keys page in the settings of an organization. A key belongs to the organization and not to whoever created it, so it goes on working when that person leaves. The page shows who created each key and when. bub shows the key itself once and stores only a hash.
 
 A key can do everything, or only what you choose for it: reading or also changing links, folders, tags and domains, and reading the analytics. In the API these are scopes such as `links:read` and `links:write`, where writing includes reading. A request beyond them is refused with `403`. Send it with every request:
 
@@ -243,6 +243,24 @@ Everything the API takes and answers is described at `/api/v1/openapi.json`, as 
 ### ShareX
 
 [ShareX](https://getsharex.com) can shorten links with bub. Create a key that can read and write links, choose **Use it with ShareX** below it, pick a domain and, if you like, a folder and tags, and download the config. Open the file and ShareX offers to make bub its URL shortener. The file contains the key, so don't share it. To make another one later, choose **Export ShareX config** in the menu of the key and paste the key, because bub doesn't keep it. Both need a verified domain that is no mirror.
+
+### OAuth apps
+
+An app that people log in to needs no key. It sends them to bub, where they log in, choose one of their organizations and allow or deny what the app asks for. The app then acts in that member's name: it can do what they can as a viewer, editor or admin at that moment, or less if it asks for fewer scopes. A lower role later takes away what that role can't do, a higher one adds nothing until they connect the app again, and all of it ends for good when they leave the organization, even if they join again. Links it creates have that member as their creator.
+
+An admin registers an app on the OAuth apps page of the organization's settings, with the addresses it may send people back to. An app on a server gets a secret, which bub shows once. One in a browser or on people's devices gets none. Either way it uses the authorization code flow with PKCE, and `/.well-known/oauth-authorization-server` says where everything is. Access tokens last an hour, and a refresh token replaces both.
+
+The same page lists every app that members connected to the organization, where an admin can disconnect any of them. Everyone finds their own on their account page.
+
+### MCP
+
+AI assistants and other programs that speak the [Model Context Protocol](https://modelcontextprotocol.io) find everything the API offers as tools at `/mcp` of your bub, such as `https://bub.example.com/mcp`. Add that address to the program as a remote MCP server, for example:
+
+```sh
+claude mcp add --transport http bub https://bub.example.com/mcp
+```
+
+The program registers itself and opens bub in the browser to log in, as an OAuth app does. The page that asks for access says where people are sent afterwards, and warns when an app registered itself or belongs to an organization they aren't in, because then its name is all bub knows about it. A program that can't open a browser can send an API key in the `Authorization` header instead. The MCP page in the organization's settings lists the tools, and has the steps that add bub to Claude, ChatGPT, Le Chat, Cursor, VS Code, Windsurf, Claude Code, Codex and Gemini CLI.
 
 ## Email
 

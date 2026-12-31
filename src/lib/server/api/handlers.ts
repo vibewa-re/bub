@@ -6,7 +6,6 @@ import type * as z from 'zod';
 import type { operations, OperationId } from '#lib/api/operations.ts';
 import { dimensionKeys } from '#lib/analytics.ts';
 import { analyticsOf } from '#lib/server/analytics.ts';
-import type { KeyHolder } from '#lib/server/api-keys.ts';
 import { clicksPerLink, forgetLinks } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, folder, link, tag } from '#lib/server/db/schema.ts';
@@ -17,12 +16,13 @@ import { addressesOf, linkOptions, linkState, saveLink } from '#lib/server/links
 import { ownershipRecord } from '#lib/server/ownership.ts';
 import { shortUrl } from '#lib/short-url.ts';
 import { ApiError, notFound } from './errors.ts';
+import type { Holder } from './holder.ts';
 
 type Part<Operation, Name extends string> =
 	Operation extends Record<Name, infer Schema extends z.ZodType> ? z.output<Schema> : undefined;
 
 type Input<Operation> = {
-	holder: KeyHolder;
+	holder: Holder;
 	params: Part<Operation, 'params'>;
 	query: Part<Operation, 'query'>;
 	body: Part<Operation, 'body'>;
@@ -268,11 +268,15 @@ export const handlers: Handlers = {
 			]
 		});
 
-		let saved = await saveLink(body.domainId, { userId: null }, form(body.path ?? randomPath()));
+		let saved = await saveLink(
+			body.domainId,
+			{ userId: holder.userId },
+			form(body.path ?? randomPath())
+		);
 		// A random path that is taken is nothing the caller could do anything about.
 		for (let tries = 0; body.path === undefined && 'status' in saved && tries < 3; tries++) {
 			if (saved.status !== 409) break;
-			saved = await saveLink(body.domainId, { userId: null }, form(randomPath()));
+			saved = await saveLink(body.domainId, { userId: holder.userId }, form(randomPath()));
 		}
 		return describeLink(organizationId, savedId(saved));
 	},

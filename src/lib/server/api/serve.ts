@@ -1,16 +1,15 @@
 /**
- * Answers the requests to the API. Who asks is decided by the key alone, never by cookies, so
- * no website can use the API with the session of someone who visits it.
+ * Answers the requests to the API. Who asks is decided by the key or token alone, never by
+ * cookies, so no website can use the API with the session of someone who visits it.
  */
 import { ORIGIN } from '$app/env/private';
 import { isHttpError, type RequestEvent } from '@sveltejs/kit';
-import type * as z from 'zod';
-import { allows, API_BASE } from '#lib/api/keys.ts';
+import { API_BASE } from '#lib/api/keys.ts';
 import { openApiDocument } from '#lib/api/openapi.ts';
 import { operations, type Operation, type OperationId } from '#lib/api/operations.ts';
-import { findKeyHolder } from '#lib/server/api-keys.ts';
 import { ApiError } from './errors.ts';
-import { handlers } from './handlers.ts';
+import { findHolder } from './holder.ts';
+import { perform } from './perform.ts';
 
 /** Where the description of the API is, which takes no key. */
 const DOCUMENT_PATH = '/openapi.json';
@@ -54,34 +53,25 @@ async function answer({ request, url }: RequestEvent): Promise<Response> {
 	if (!route) throw notAllowed(matching.map(({ operation }) => operation.method));
 	const { operation } = route;
 
-	const holder = findKeyHolder(request.headers);
+	const holder = findHolder(request.headers);
 	if (!holder) {
 		throw new ApiError(
 			'unauthorized',
-			'Send a valid API key in the header `Authorization: Bearer bub_…`.',
+			'Send a valid API key or access token in the header `Authorization: Bearer …`.',
 			undefined,
 			{ 'www-authenticate': 'Bearer' }
 		);
 	}
-	if (!allows(holder.scopes, operation.scope)) {
-		throw new ApiError('forbidden', `This API key lacks the scope \`${operation.scope}\`.`);
-	}
 
 	const values = route.pattern.exec(path)!.slice(1);
-	const input = {
-		holder,
-		params: check(
-			operation.params,
-			Object.fromEntries(route.names.map((name, index) => [name, decode(values[index])]))
-		),
-		query: check(operation.query, Object.fromEntries(url.searchParams)),
-		body: operation.body ? check(operation.body, await readJson(request)) : undefined
-	};
-	const result = await (handlers[route.id] as (input: unknown) => unknown)(input);
+	const result = await perform(route.id, holder, {
+		params: Object.fromEntries(route.names.map((name, index) => [name, decode(values[index])])),
+		query: Object.fromEntries(url.searchParams),
+		body: () => readJson(request)
+	});
 
 	if (!operation.response) return new Response(null, { status: 204, headers: { ...noStore } });
-	// Leaves out whatever the description doesn't promise, and fails if something promised is missing.
-	return json(operation.response.parse(result), operation.created ? 201 : 200);
+	return json(result, operation.created ? 201 : 200);
 }
 
 const noStore = { 'cache-control': 'no-store' };
@@ -115,18 +105,4 @@ async function readJson(request: Request): Promise<unknown> {
 	} catch {
 		throw new ApiError('invalid_request', 'Send the body as JSON.');
 	}
-}
-
-/** Reads a part of the request as the operation describes it, or refuses the request. */
-function check(schema: z.ZodType | undefined, value: unknown): unknown {
-	if (!schema) return undefined;
-	const { success, data, error } = schema.safeParse(value);
-	if (success) return data;
-	const issues = error.issues.map(({ path, message }) => ({ path: path.join('.'), message }));
-	const [first] = issues;
-	throw new ApiError(
-		'invalid_request',
-		first.path ? `${first.path}: ${first.message}` : first.message,
-		issues
-	);
 }

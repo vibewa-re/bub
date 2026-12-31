@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { describeScopes } from '#lib/api/keys.ts';
 	import AppShell from '#lib/components/AppShell.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import PictureForm from '#lib/components/PictureForm.svelte';
@@ -13,6 +14,8 @@
 	import TwoFactor from './TwoFactor.svelte';
 
 	let { data, form }: PageProps = $props();
+
+	const day = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
 
 	// Set by the link that confirms a new address, until a form on this page is sent.
 	let confirmation = $derived(form ? null : page.url.searchParams.get('email'));
@@ -121,6 +124,40 @@
 
 	<Passkeys passkeys={data.passkeys} />
 
+	{#if data.apps.length > 0}
+		<section class="section max-w-xl">
+			<h2>Connected apps</h2>
+			<p>The programs that you let into your organizations. They act in your name there.</p>
+			<ul class="rows">
+				{#each data.apps as app (app.id)}
+					<li class="flex-nowrap!">
+						<div class="grid min-w-0 flex-1 leading-snug wrap-anywhere">
+							<span><strong class="font-semibold">{app.app}</strong> in {app.organization}</span>
+							<span class="text-sm">{describeScopes(app.scopes)}</span>
+							<span class="text-sm text-faded">
+								Connected on {day.format(app.createdAt)} ·
+								{app.lastUsedAt ? `last used on ${day.format(app.lastUsedAt)}` : 'never used'}
+							</span>
+						</div>
+						<ConfirmDialog
+							title="Disconnect app"
+							confirm="Disconnect"
+							action="?/disconnectApp"
+							done="App disconnected"
+							fields={{ id: app.id }}
+						>
+							{#snippet trigger(props)}
+								<button {...props} class="text-button error">Disconnect</button>
+							{/snippet}
+							<strong>{app.app}</strong> can't use {app.organization} in your name any more. You can connect
+							it again.
+						</ConfirmDialog>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+
 	<section class="section max-w-xl">
 		<h2>Delete account</h2>
 		{#if data.blockers.instance}
@@ -137,7 +174,7 @@
 			<ul class="rows wrapping">
 				{#each data.blockers.organizations as { name, slug } (slug)}
 					<li>
-						<a class="name" href={resolve('/o/[org]/members', { org: slug })}>{name}</a>
+						<a class="name" href={resolve('/o/[org]/settings/members', { org: slug })}>{name}</a>
 					</li>
 				{/each}
 			</ul>

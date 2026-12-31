@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { requestAuth } from '#lib/server/auth.ts';
 import { text } from '#lib/server/form.ts';
-import { homePath } from '#lib/server/access.ts';
+import { continuation, homePath } from '#lib/server/access.ts';
 import { afterVerification, findInvitation } from '#lib/server/invitations.ts';
 import type { Actions } from './$types';
 
@@ -22,9 +22,15 @@ export const actions: Actions = {
 			}
 		);
 		if (problem) return fail(problem.status, { message: problem.message, email });
+		const next = continuation(event.url);
 		if (login.twoFactorRedirect) {
-			redirect(303, invite ? `/login/code?invite=${invite.id}` : '/login/code');
+			const query = invite
+				? `?invite=${invite.id}`
+				: next
+					? `?next=${encodeURIComponent(next)}`
+					: '';
+			redirect(303, `/login/code${query}`);
 		}
-		redirect(303, invite ? `/invite/${invite.id}` : homePath(email));
+		redirect(303, invite ? `/invite/${invite.id}` : (next ?? homePath(email)));
 	}
 };

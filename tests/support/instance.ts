@@ -362,7 +362,7 @@ export async function startInstance(overrides: Record<string, string> = {}) {
 
 		/** Invites an address and returns the id in the invitation link. */
 		async invite(admin: Visitor, slug: string, email: string, role = 'viewer'): Promise<string> {
-			const reply = await admin.submit(`/o/${slug}/members?/invite`, { email, role });
+			const reply = await admin.submit(`/o/${slug}/settings/members?/invite`, { email, role });
 			expect(reply.status, `inviting ${email}`).toBe(200);
 			return db
 				.prepare<[string], { id: string }>(

@@ -195,7 +195,7 @@ describe('deleting your account', () => {
 		expect((await bub.visitor().submit(reset, { password: NEW_PASSWORD })).status).toBe(400);
 
 		expect((await bub.open('staying.localhost', '/menu')).status).toBe(302);
-		expect((await owner.get(`/o/${slug}/members`)).body).not.toContain(emailOf('Leaver'));
+		expect((await owner.get(`/o/${slug}/settings/members`)).body).not.toContain(emailOf('Leaver'));
 		expect((await bub.visitor().get(`/invite/${sent}`)).status).toBe(404);
 		expect((await bub.visitor().get(`/invite/${kept}`)).status).toBe(200);
 
@@ -224,14 +224,14 @@ describe('deleting your account', () => {
 		const slug = await bub.createOrganization(admin, 'Needs an admin');
 		await join(admin, slug, 'Edgar', 'editor');
 
-		expect((await admin.get('/account')).body).toContain(`/o/${slug}/members`);
+		expect((await admin.get('/account')).body).toContain(`/o/${slug}/settings/members`);
 		expect((await remove(admin)).status).toBe(400);
 		expect(bub.hasAccount(emailOf('Solo'))).toBe(true);
 
 		const edgar = bub.db
 			.prepare<[string], { id: string }>('SELECT id FROM member WHERE user_id = ?')
 			.get(bub.userId('Edgar'))!.id;
-		await admin.submit(`/o/${slug}/members?/role`, { member: edgar, role: 'admin' });
+		await admin.submit(`/o/${slug}/settings/members?/role`, { member: edgar, role: 'admin' });
 		expect((await remove(admin)).status).toBe(303);
 		expect((await (await login('Edgar', PASSWORD))!.get(`/o/${slug}/settings`)).status).toBe(200);
 	});
