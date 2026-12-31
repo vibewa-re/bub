@@ -31,7 +31,7 @@ export function tableOf(body: string, noun: string): string[] {
 /** The points of the chart, from the table for those who can't see it. */
 export function chartOf(body: string) {
 	const [, unit, first, last, highest] =
-		/Clicks per (hour|day|month) from (.*?) to (.*?), up to (\d+)/.exec(body) ?? [];
+		/Clicks per (hour|day|week|month) from (.*?) to (.*?), up to (\d+)/.exec(body) ?? [];
 	const table = /<table class="sr-only[^>]*>(.*?)<\/table>/s.exec(body)?.[1] ?? '';
 	const clicks = [...table.matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map(([, cell]) =>
 		Number(text(cell))

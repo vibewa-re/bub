@@ -578,8 +578,52 @@ test('the analytics count the clicks on a link', async () => {
 	expect(narrowed.body).toMatchObject({ period: '30d', total: 1 });
 	expect((await reader('GET', `/links/${link.id}`)).body.clicks).toBe(3);
 
+	const few = await reader('GET', `/analytics?period=6h&linkId=${link.id}`);
+	expect(few.body).toMatchObject({ period: '6h', unit: 'hour', total: 3 });
+	expect(few.body.points).toHaveLength(6);
+
 	const all = await reader('GET', '/analytics?period=24h');
 	expect(all.body.links.rows).toContainEqual({ value: link.id, clicks: 3 });
+});
+
+test('the analytics can count chosen days', async () => {
+	const { body: link } = await writer('POST', '/links', {
+		domainId: domain,
+		path: unique('days'),
+		destination: 'https://example.com/'
+	});
+	const ago = (days: number) => Date.now() - days * 86_400_000;
+	const day = (days: number) => new Date(ago(days)).toISOString().slice(0, 10);
+	bub.addClicks(link.id, [{ at: ago(2) }, { at: ago(3) }, { at: ago(3) }, { at: ago(4) }]);
+	const count = (query: string) => reader('GET', `/analytics?linkId=${link.id}&${query}`);
+
+	const { status, body } = await count(`from=${day(3)}&to=${day(2)}`);
+	expect(status).toBe(200);
+	expect(body).toMatchObject({
+		period: 'custom',
+		from: day(3),
+		to: day(2),
+		unit: 'day',
+		total: 3
+	});
+	expect(body.points.map(({ clicks }: { clicks: number }) => clicks)).toEqual([2, 1]);
+	// The answer names the days of the other periods too, and only those that were counted.
+	expect((await count('period=7d')).body).toMatchObject({ from: day(6), to: day(0) });
+	expect((await count(`from=${day(3)}&to=9999-12-31`)).body).toMatchObject({ to: day(0) });
+
+	for (const query of [
+		`from=${day(3)}`,
+		`to=${day(3)}`,
+		`from=${day(2)}&to=${day(3)}`,
+		`from=${day(3)}&to=${day(2)}&period=7d`,
+		`from=2026-02-31&to=${day(2)}`,
+		'from=9999-01-01&to=9999-01-02'
+	]) {
+		expect(await count(query), query).toMatchObject({
+			status: 400,
+			body: { error: { code: 'invalid_request' } }
+		});
+	}
 });
 
 describe('the description', () => {

@@ -10,13 +10,14 @@
 		analyticsParameters,
 		count,
 		type AnalyticsTable,
-		type FilterKey
+		type FilterKey,
+		type PeriodKey
 	} from '#lib/analytics.ts';
 	import ClickChart from '#lib/components/ClickChart.svelte';
 	import ClickTable from '#lib/components/ClickTable.svelte';
 	import LinkFilter, { type Filter } from '#lib/components/LinkFilter.svelte';
 	import { locationCredits } from '#lib/location-sources.ts';
-	import Select from '#lib/components/Select.svelte';
+	import PeriodPicker from '#lib/components/PeriodPicker.svelte';
 	import type { Analytics } from '#lib/server/analytics.ts';
 
 	let {
@@ -55,7 +56,7 @@
 	};
 
 	/** The address of this page with some parameters changed, or left out if null. */
-	function addressWith(changes: Partial<Record<FilterKey | 'period', string | null>>): string {
+	function addressWith(changes: Partial<Record<FilterKey | PeriodKey, string | null>>): string {
 		const replaced: string[] = Object.keys(changes);
 		// Paths belong to a link, so they make no sense for another one.
 		if ('link' in changes) replaced.push('path');
@@ -130,12 +131,13 @@
 				onselect={(key: string, value: string) => show(addressWith({ [key]: value || null }))}
 			/>
 		{/if}
-		<Select
-			name="period"
-			label="Period"
-			class="button quiet justify-between"
-			options={analytics.periods}
-			bind:value={() => analytics.period, (period) => show(addressWith({ period: period || null }))}
+		<PeriodPicker
+			period={analytics.period}
+			periods={analytics.periods}
+			days={analytics.days}
+			choosable={analytics.choosable}
+			onperiod={(period: string) => show(addressWith({ period, from: null, to: null }))}
+			ondays={(from: string, to: string) => show(addressWith({ period: null, from, to }))}
 		/>
 	{/if}
 </div>
@@ -184,7 +186,7 @@
 			{/if}
 		</dl>
 		{#if analytics.total > 0}
-			<ClickChart unit={analytics.unit} points={analytics.points} />
+			<ClickChart unit={analytics.unit} points={analytics.points} days={analytics.days} />
 		{:else}
 			<p class="grid h-64 place-content-center text-center text-faded sm:h-80">
 				No clicks {analytics.filters.length > 0 ? 'match these filters ' : ''}in this period

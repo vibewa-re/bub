@@ -22,14 +22,19 @@ export type IconKey = Exclude<Dimension, `utm_${string}`>;
 export const hasIcon = (key: FilterKey): key is IconKey =>
 	key !== 'link' && key !== 'domain' && key !== 'path' && !key.startsWith('utm_');
 
+/** Either a period by its name, or the first and the last day of one. */
+export type PeriodKey = 'period' | 'from' | 'to';
+
 /** The parts of the address that say what is shown. */
 export const analyticsParameters: string[] = [
 	'period',
+	'from',
+	'to',
 	'link',
 	'domain',
 	'path',
 	...dimensionKeys
-] satisfies (FilterKey | 'period')[];
+] satisfies (FilterKey | PeriodKey)[];
 
 export type AnalyticsRow = {
 	/** What to filter by to see only these clicks. */

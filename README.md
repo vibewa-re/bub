@@ -198,7 +198,7 @@ A domain without links can mirror another one of the same organization, either f
 
 ## Analytics
 
-The Analytics page counts the clicks on all links of an organization, and each link's page those on it alone. Click a row in one of the tables to narrow everything down to it, such as to a link, a site or a browser. All times are in UTC.
+The Analytics page counts the clicks on all links of an organization, and each link's page those on it alone. Click a row in one of the tables to narrow everything down to it, such as to a link, a site or a browser. The button at the top changes the period, to one of the usual ones or to any days you choose in its calendar. The chart is per hour for a day or less, per day for up to 92 days, and per month beyond that, or per week if you chose up to a year. All times are in UTC.
 
 - **Sources**: the sites that people came from, as far as their browsers say so.
 - **Campaigns**: the `utm_source`, `utm_medium`, `utm_campaign`, `utm_term` and `utm_content` of the short link that was opened, such as `go.example.com/menu?utm_campaign=winter`. Those missing there are taken from the link's destination. bub only counts them and doesn't pass them on.

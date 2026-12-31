@@ -22,13 +22,15 @@ import { addressesOf } from '#lib/server/links.ts';
 import { shownLocations } from '#lib/server/locations.ts';
 import { getSettings } from '#lib/server/settings.ts';
 
-/** Longer ranges are shown per month, to keep the chart readable. */
+/** Longer ranges are shown per week or month, to keep the chart readable. */
 const MAX_DAYS = 92;
+/** Chosen days up to a year are shown per week, because a few months would make a coarse line. */
+const MAX_WEEK_DAYS = 366;
 /** A range of all time is at least this long, because a line needs some points. */
 const MIN_DAYS = 7;
 const MAX_ROWS = 100;
 
-type Unit = 'hour' | 'day' | 'month';
+type Unit = 'hour' | 'day' | 'week' | 'month';
 type Filter = { key: FilterKey; value: string; label: string };
 
 /**
@@ -56,10 +58,12 @@ export async function analyticsOf(
 	const oldest = await oldestClick(organizationId, linkId || null);
 
 	const periods = offeredPeriods();
-	const period =
+	const chosen = chosenDays(query);
+	const named =
 		[query.get('period'), '30d'].find((wanted) => periods.some(({ value }) => value === wanted)) ??
 		'all';
-	const { unit, range, previous } = periodRange(period, oldest);
+	const period = chosen ? 'custom' : named;
+	const { unit, range, previous } = periodRange(chosen ?? named, oldest);
 
 	const addresses = linkId ? (addressesOf([linkId]).get(linkId) ?? []) : [];
 	// Only a link has a table of paths to choose one from.
@@ -108,6 +112,13 @@ export async function analyticsOf(
 	return {
 		period,
 		periods,
+		/** The first and the last day of the period. */
+		days: { from: dayOf(range.from), to: dayOf(range.to - 1) },
+		/** The days to choose from: those with clicks, and those that are shown already. */
+		choosable: {
+			from: dayOf(Math.min(range.from, Math.max(oldest ?? Infinity, firstHour()))),
+			to: dayOf(Date.now() / HOUR)
+		},
 		unit,
 		points: [...points].map(([hour, clicks]) => ({ start: hour * HOUR, clicks })),
 		total,
@@ -195,6 +206,7 @@ function pathTable(counts: Map<string, number>, current: string[]): AnalyticsTab
 function offeredPeriods(): { value: string; label: string }[] {
 	const kept = getSettings().clickRetentionDays;
 	return [
+		{ value: '6h', label: 'Last 6 hours' },
 		{ value: '24h', label: 'Last 24 hours' },
 		{ value: '7d', label: 'Last 7 days' },
 		...(kept === null || kept > 30 ? [{ value: '30d', label: 'Last 30 days' }] : []),
@@ -203,11 +215,33 @@ function offeredPeriods(): { value: string; label: string }[] {
 	];
 }
 
+/** The day that an hour is in, such as `2026-01-31`. */
+const dayOf = (hour: number) => new Date(hour * HOUR).toISOString().slice(0, 10);
+
+/** The first hour whose clicks are kept. */
+const firstHour = () => (firstKeptDay() ?? 0) * 24;
+
+/**
+ * The days from `from` to `to` in the address, both included, or null if those aren't two days in
+ * order. Leaves out what is yet to come and what is deleted already.
+ */
+function chosenDays(query: URLSearchParams): Range | null {
+	const [first, last] = ['from', 'to'].map((name) => {
+		const day = query.get(name) ?? '';
+		const hour = /^\d{4}-\d{2}-\d{2}$/.test(day) ? Date.parse(day) / HOUR : NaN;
+		// Some days don't exist, such as the 31st of February.
+		return !Number.isNaN(hour) && dayOf(hour) === day ? hour : NaN;
+	});
+	const from = Math.max(first, firstHour());
+	const to = Math.min(last + 24, Math.floor(Date.now() / HOUR) + 1);
+	return first <= last && from < to ? { from, to } : null;
+}
+
 function periodRange(
-	period: string,
+	period: string | Range,
 	oldest: number | null
 ): { unit: Unit; range: Range; previous: Range | null } {
-	const to = Math.floor(Date.now() / HOUR) + 1;
+	const to = typeof period === 'string' ? Math.floor(Date.now() / HOUR) + 1 : period.to;
 	const today = startOf('day', to - 1);
 	const kept = firstKeptDay();
 
@@ -222,6 +256,14 @@ function periodRange(
 		return { unit, range: { from, to }, previous };
 	};
 
+	if (typeof period !== 'string') {
+		const { from } = period;
+		const days = Math.ceil((to - from) / 24);
+		const unit =
+			days === 1 ? 'hour' : days <= MAX_DAYS ? 'day' : days <= MAX_WEEK_DAYS ? 'week' : 'month';
+		return compared(unit, from, days * 24);
+	}
+	if (period === '6h') return compared('hour', to - 6, 6);
 	if (period === '24h') return compared('hour', to - 24, 24);
 	if (period === '7d') return compared('day', today - 6 * 24, 7 * 24);
 	if (period === '30d') return compared('day', today - 29 * 24, 30 * 24);
@@ -238,15 +280,17 @@ function periodRange(
 	return { unit, range: { from, to }, previous: null };
 }
 
-/** The hour in which an hour's day or month starts. */
+/** The hour in which an hour's day, week or month starts. */
 function startOf(unit: Unit, hour: number): number {
 	if (unit === 'hour') return hour;
 	if (unit === 'day') return hour - (hour % 24);
+	// Weeks start on Monday, and 1970 started on a Thursday.
+	if (unit === 'week') return hour - ((hour + 3 * 24) % (7 * 24));
 	const date = new Date(hour * HOUR);
 	return Date.UTC(date.getUTCFullYear(), date.getUTCMonth()) / HOUR;
 }
 
-/** Every hour, day or month of a range, each still without clicks. */
+/** Every hour, day, week or month of a range, each still without clicks. */
 function pointsOf(unit: Unit, { from, to }: Range): Map<number, number> {
 	const points = new Map<number, number>();
 	const date = new Date(startOf(unit, from) * HOUR);
@@ -254,12 +298,13 @@ function pointsOf(unit: Unit, { from, to }: Range): Map<number, number> {
 		points.set(date.getTime() / HOUR, 0);
 		if (unit === 'hour') date.setTime(date.getTime() + HOUR);
 		else if (unit === 'day') date.setTime(date.getTime() + DAY);
+		else if (unit === 'week') date.setTime(date.getTime() + 7 * DAY);
 		else date.setUTCMonth(date.getUTCMonth() + 1);
 	}
 	return points;
 }
 
-/** Per hour for a single day, otherwise per day. Counts the day that isn't over yet as one. */
+/** Per hour for a day or less, otherwise per day. Counts the day that isn't over yet as one. */
 function average(total: number, unit: Unit, { from, to }: Range) {
 	return unit === 'hour'
 		? ({ per: 'hour', clicks: total / (to - from) } as const)

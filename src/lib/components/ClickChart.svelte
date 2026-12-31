@@ -4,8 +4,14 @@
 
 	let {
 		unit,
-		points
-	}: { unit: 'hour' | 'day' | 'month'; points: { start: number; clicks: number }[] } = $props();
+		points,
+		days
+	}: {
+		unit: 'hour' | 'day' | 'week' | 'month';
+		points: { start: number; clicks: number }[];
+		/** The first and the last day that are counted, such as `2026-01-31`. */
+		days: { from: string; to: string };
+	} = $props();
 
 	/** Room for a date below the chart, in pixels. */
 	const TICK_WIDTH = 90;
@@ -14,16 +20,26 @@
 	const formats = {
 		hour: { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' },
 		day: { month: 'short', day: 'numeric' },
+		week: { month: 'short', day: 'numeric' },
 		month: { month: 'short', year: 'numeric' }
 	} satisfies Record<string, Intl.DateTimeFormatOptions>;
 	const longFormats = {
 		hour: { month: 'short', day: 'numeric', ...formats.hour },
 		day: { weekday: 'short', ...formats.day, year: 'numeric' },
+		week: { ...formats.week, year: 'numeric' },
 		month: { month: 'long', year: 'numeric' }
 	} satisfies Record<string, Intl.DateTimeFormatOptions>;
 
 	let short = $derived(new Intl.DateTimeFormat('en', { timeZone: 'UTC', ...formats[unit] }));
 	let long = $derived(new Intl.DateTimeFormat('en', { timeZone: 'UTC', ...longFormats[unit] }));
+	/** What a point covers. Of a week, only the days that are counted, which explains a low one. */
+	const nameOf = (start: number) =>
+		unit === 'week'
+			? long.formatRange(
+					Math.max(start, Date.parse(days.from)),
+					Math.min(start + 6 * 86_400_000, Date.parse(days.to))
+				)
+			: long.format(start);
 
 	let data = $derived(points.map(({ start, clicks }) => ({ date: new Date(start), clicks })));
 	let highest = $derived(Math.max(...points.map(({ clicks }) => clicks)));
@@ -94,7 +110,7 @@
 				<Tooltip.Root variant="none" motion="none" portal={false}>
 					{#snippet children({ data }: { data: { date: Date; clicks: number } })}
 						<div class="tip">
-							<p class="text-sm text-faded">{long.format(data.date)}</p>
+							<p class="text-sm text-faded">{nameOf(data.date.getTime())}</p>
 							<p class="font-semibold tabular-nums">
 								{count.format(data.clicks)}
 								{data.clicks === 1 ? 'click' : 'clicks'}
@@ -111,7 +127,7 @@
 		<tbody>
 			{#each points as { start, clicks } (start)}
 				<tr>
-					<th scope="row">{long.format(start)}</th>
+					<th scope="row">{nameOf(start)}</th>
 					<td>{clicks}</td>
 				</tr>
 			{/each}
