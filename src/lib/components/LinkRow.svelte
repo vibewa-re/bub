@@ -202,8 +202,8 @@
 				}}
 				onclick={(event) => onselect(event.shiftKey)}
 			>
-				<span class="checkbox m-0" data-state={selected ? 'checked' : 'unchecked'}>
-					{#if selected}<Check class="size-4" strokeWidth={3} />{/if}
+				<span class={['tile', selected && 'border-blue-bright bg-blue-bright text-white']}>
+					{#if selected}<Check class="size-5" strokeWidth={3} />{/if}
 				</span>
 			</button>
 			<div
