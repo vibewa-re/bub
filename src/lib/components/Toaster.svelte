@@ -60,6 +60,15 @@
 		left: max(1rem, var(--safe-left));
 	}
 
+	/* Above the actions for selected links. */
+	:global(.app:has(.selection-bar)) .toaster {
+		bottom: calc(max(1rem, var(--safe-bottom)) + 7.25rem);
+
+		@media (width >= 40rem) {
+			bottom: calc(max(1rem, var(--safe-bottom)) + 4rem);
+		}
+	}
+
 	@media (prefers-reduced-motion: no-preference) {
 		.toast {
 			transition:

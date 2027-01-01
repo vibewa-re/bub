@@ -116,6 +116,11 @@ const views: Action[] = [
 		prepare: () => Promise.resolve((person) => person.get(`/o/${slug}`))
 	},
 	{
+		name: 'select all links',
+		allowed: editors,
+		prepare: () => Promise.resolve((person) => person.get(`/o/${slug}/links/matching`))
+	},
+	{
 		name: 'see the analytics',
 		allowed: members,
 		prepare: () => Promise.resolve((person) => person.get(`/o/${slug}/analytics`))
@@ -221,6 +226,15 @@ const changes: Action[] = [
 			return (person) => person.submit(`/o/${slug}/links/${link}?/delete`);
 		}
 	},
+	...(['move', 'tag', 'archive', 'delete'] as const).map((action): Action => ({
+		name: `${action} selected links`,
+		allowed: editors,
+		prepare: async () => {
+			const links = `${await addLink()},${await addLink()}`;
+			const [folder, tag] = [await addFolder(), await addTag()];
+			return (person) => person.submit(`/o/${slug}?/${action}`, { links, folder, add: tag });
+		}
+	})),
 	{
 		name: 'add a folder',
 		allowed: editors,

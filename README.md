@@ -246,6 +246,8 @@ Two things keep many links in order. Both have a page of their own, where editor
 - **Folders**: a link is in one folder at most. Those without one are listed as "Uncategorized", which is also where links go when their folder is deleted.
 - **Tags**: colored labels that show up next to a link in the list. A link can have several, and filtering by more than one finds the links that have all of them.
 
+To change many links at once, editors select them on the links page: with the checkbox that takes the place of a link's icon, where Shift selects all in between, or by holding a finger on a link. The selection stays while going through pages, searches and filters. Once a whole page is selected, so can be everything on the other pages. A bar then offers to move, tag, archive or delete them.
+
 Archiving a link turns it off until someone unarchives it. It keeps its settings, clicks and paths, so no other link can take those.
 
 Otherwise, while a link doesn't work, its address answers like one without a link, with the page chosen for the domain.

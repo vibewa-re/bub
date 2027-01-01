@@ -197,3 +197,116 @@ describe.each(['folder', 'tag'] as const)('the name of a %s', (kind) => {
 		expect(reply.status).toBe(200);
 	});
 });
+
+describe('selected links', () => {
+	const change = (action: string, links: { id: string }[], fields: Record<string, string> = {}) =>
+		owner.submit(`/o/market?/${action}`, { links: links.map(({ id }) => id).join(','), ...fields });
+	const archivedAt = ({ id }: { id: string }) =>
+		bub.db.prepare('SELECT archived_at FROM link WHERE id = ?').pluck().get(id);
+
+	test('move to a folder and out of it together', async () => {
+		const folder = await addFolder();
+		const [first, second, other] = [await addLink(), await addLink(), await addLink()];
+
+		expect((await change('move', [first, second], { folder: folder.id })).status).toBe(200);
+		expect((await list(`folder=${folder.id}`)).sort()).toEqual([first.path, second.path].sort());
+		expect(labelsOf(other.id).folder).toBeNull();
+
+		for (const gone of ['gone', '']) {
+			expect((await change('move', [first], { folder: gone })).status).toBe(400);
+		}
+		expect(labelsOf(first.id).folder).toBe(folder.id);
+		expect((await change('move', [first], { folder: 'none' })).status).toBe(200);
+		expect(await list(`folder=${folder.id}`)).toEqual([second.path]);
+	});
+
+	test('get and lose tags, but keep their others', async () => {
+		const [kept, added, removed] = [await addTag(), await addTag(), await addTag()];
+		const first = await addLink({ tags: `${kept.id},${removed.id}` });
+		const second = await addLink({ tags: added.id });
+
+		const reply = await change('tag', [first, second], { add: added.id, remove: removed.id });
+		expect(reply.status).toBe(200);
+		expect(labelsOf(first.id).tags).toEqual([added.id, kept.id].sort());
+		expect(labelsOf(second.id).tags).toEqual([added.id]);
+
+		const wrong = await change('tag', [first], { add: `${removed.id},gone`, remove: kept.id });
+		expect(wrong.status).toBe(400);
+		expect(labelsOf(first.id).tags).toEqual([added.id, kept.id].sort());
+	});
+
+	test('are archived, unarchived and deleted together', async () => {
+		const [first, second, other] = [await addLink(), await addLink(), await addLink()];
+		await change('archive', [first]);
+		bub.db.prepare('UPDATE link SET archived_at = 1000 WHERE id = ?').run(first.id);
+		await change('archive', [first, second]);
+		expect(archivedAt(first)).toBe(1000);
+		expect(archivedAt(second)).not.toBeNull();
+		expect(archivedAt(other)).toBeNull();
+		await change('unarchive', [first, second]);
+		expect([archivedAt(first), archivedAt(second)]).toEqual([null, null]);
+
+		// One that is gone already doesn't keep the rest from going.
+		expect((await change('delete', [first, { id: 'gone' }, second])).status).toBe(200);
+		const left = await list('');
+		expect(left).toContain(other.path);
+		expect(left).not.toContain(first.path);
+		expect(left).not.toContain(second.path);
+	});
+
+	test('can be 200 at most per request', async () => {
+		const link = await addLink();
+		const others = (count: number) =>
+			Array.from({ length: count }, (_, id) => ({ id: `gone${id}` }));
+		for (const action of ['move', 'tag', 'archive', 'delete']) {
+			const reply = await change(action, [link, ...others(200)], { folder: 'none' });
+			expect(reply.status, action).toBe(400);
+		}
+		expect(archivedAt(link)).toBeNull();
+		expect((await change('archive', [link, ...others(199)])).status).toBe(200);
+		expect(archivedAt(link)).not.toBeNull();
+	});
+
+	test('can be everything that a search and filters find, on all pages', async () => {
+		const [folder, tag] = [await addFolder(), await addTag()];
+		const links: { id: string; path: string }[] = [];
+		for (let index = 0; index < 27; index++) links.push(await addLink({ folder: folder.id }));
+		await change('tag', [links[0]], { add: tag.id });
+		await change('archive', [links[0]]);
+		const matching = async (query: string, slug = 'market') =>
+			JSON.parse((await owner.get(`/o/${slug}/links/matching?${query}`)).body) as {
+				id: string;
+				state: string;
+				folderId: string;
+				tags: { id: string }[];
+			}[];
+
+		const found = await matching(`folder=${folder.id}&page=2`);
+		expect(found.map(({ id }) => id).sort()).toEqual(links.map(({ id }) => id).sort());
+		expect(found.find(({ id }) => id === links[0].id)).toMatchObject({
+			state: 'archived',
+			folderId: folder.id,
+			tags: [{ id: tag.id }]
+		});
+		expect(await matching(`folder=${folder.id}&tag=${tag.id}`)).toHaveLength(1);
+		expect(await matching(`folder=${folder.id}&q=${links[3].path}&tag=${tag.id}`)).toEqual([]);
+
+		const slug = await bub.createOrganization(owner, unique('Empty'));
+		expect(await matching('', slug)).toEqual([]);
+	});
+
+	test('have to belong to the organization, like their folder and tags', async () => {
+		const link = await addLink();
+		const [folder, tag] = [await addFolder(), await addTag()];
+		const slug = await bub.createOrganization(owner, unique('Rival'));
+		const before = labelsOf(link.id);
+		for (const action of ['move', 'tag', 'archive', 'delete']) {
+			await owner.submit(`/o/${slug}?/${action}`, { links: link.id, folder: 'none' });
+		}
+		const move = await owner.submit(`/o/${slug}?/move`, { links: link.id, folder: folder.id });
+		const add = await owner.submit(`/o/${slug}?/tag`, { links: link.id, add: tag.id });
+		expect([move.status, add.status]).toEqual([400, 400]);
+		expect(labelsOf(link.id)).toEqual(before);
+		expect(archivedAt(link)).toBeNull();
+	});
+});

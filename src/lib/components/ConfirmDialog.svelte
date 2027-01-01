@@ -10,6 +10,7 @@
 		title,
 		confirm = title,
 		action,
+		onconfirm,
 		fields = {},
 		inputs,
 		error = '',
@@ -23,7 +24,9 @@
 		/** What the button that goes through with it says. */
 		confirm?: string;
 		/** The form action to run after confirming, and the hidden fields to send it. */
-		action: string;
+		action?: string;
+		/** Runs instead of a form action, once the dialog is closed. */
+		onconfirm?: () => void;
 		fields?: Record<string, string>;
 		/** Fields to fill in before confirming. */
 		inputs?: Snippet;
@@ -42,13 +45,21 @@
 	let cancel = $state<HTMLElement | null>(null);
 	let form = $state<HTMLFormElement>();
 
-	const close = enhance(() => async ({ result, update }) => {
-		const ran = (result.type === 'success' || result.type === 'redirect') && !needsLogin(result);
-		if (stay && ran) await refreshAll();
-		else await update({ navigate: false });
-		failed = result.type === 'failure' && error !== '';
-		open = failed;
-		if (done && ran) toast(done);
+	const close = enhance(({ cancel }) => {
+		if (onconfirm) {
+			cancel();
+			open = false;
+			onconfirm();
+			return;
+		}
+		return async ({ result, update }) => {
+			const ran = (result.type === 'success' || result.type === 'redirect') && !needsLogin(result);
+			if (stay && ran) await refreshAll();
+			else await update({ navigate: false });
+			failed = result.type === 'failure' && error !== '';
+			open = failed;
+			if (done && ran) toast(done);
+		};
 	});
 </script>
 

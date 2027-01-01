@@ -17,7 +17,9 @@
 	import UserAvatar from '#lib/components/UserAvatar.svelte';
 	import LinkRow from '#lib/components/LinkRow.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
+	import SelectionBar from '#lib/components/SelectionBar.svelte';
 	import { NO_FOLDER, NO_FOLDER_NAME } from '#lib/labels.ts';
+	import type { SelectableLink } from '#lib/link-options.ts';
 	import { shortUrl } from '#lib/short-url.ts';
 	import { toast } from '#lib/toasts.svelte.ts';
 	import type { PageProps } from './$types';
@@ -127,10 +129,87 @@
 	// Leaving, or searching right away, makes a search that still waits pointless.
 	beforeNavigate(() => clearTimeout(timer));
 	// Results that arrive while someone types must not replace what they typed since.
-	afterNavigate(({ type }) => {
+	afterNavigate(({ type, from, to }) => {
 		if (type !== 'goto') search = data.search;
 		upcoming = null;
+		// It lasts through pages, searches and filters, but not in another organization.
+		if (from?.params?.org !== to?.params?.org) clearSelection();
 	});
+
+	/** The selected links as they were then, because other pages don't have them. */
+	let picked = $state.raw<SelectableLink[]>([]);
+	/** The same links, up to date where this page shows them. */
+	let selected = $derived.by<SelectableLink[]>(() => {
+		const shown = new Map(data.links.map((link) => [link.id, link]));
+		return picked.map((link) => shown.get(link.id) ?? link);
+	});
+	let selectedIds = $derived(new Set(picked.map(({ id }) => id)));
+	/** The search and filters whose links are all selected, on every page. */
+	let complete = $state<string | null>(null);
+	let query = $derived.by(() => {
+		const kept = [...page.url.searchParams].filter(
+			([name]) => name !== 'page' && !name.startsWith('/')
+		);
+		return new URLSearchParams(kept).toString();
+	});
+	/** How many links are through while an action runs. */
+	let progress = $state<number | null>(null);
+	/** Where a range starts that is selected by holding Shift. */
+	let anchor: string | null = null;
+
+	function clearSelection() {
+		picked = [];
+		complete = null;
+		anchor = null;
+	}
+
+	function add(links: SelectableLink[]) {
+		picked = [...picked, ...links.filter(({ id }) => !selectedIds.has(id))];
+	}
+
+	function remove(ids: Set<string>) {
+		picked = picked.filter(({ id }) => !ids.has(id));
+		complete = null;
+	}
+
+	/** Selects the links on all pages, which only the server knows. */
+	async function selectMatching() {
+		const [slug, wanted] = [org, query];
+		try {
+			const response = await fetch(
+				`${resolve('/o/[org]/links/matching', { org: slug })}?${wanted}`
+			);
+			if (!response.ok) throw new Error(response.statusText);
+			const links = (await response.json()) as SelectableLink[];
+			// Meanwhile, someone may have ended the selection or gone to another organization.
+			if (org !== slug || picked.length === 0) return;
+			add(links);
+			complete = wanted;
+		} catch {
+			toast("The links couldn't be selected. Try again.", { tone: 'error' });
+		}
+	}
+
+	/** Selects a link or takes it out again, together with all from the last one for a range. */
+	function toggle(id: string, range: boolean) {
+		const ids = data.links.map((link) => link.id);
+		const from = range && anchor !== null ? ids.indexOf(anchor) : -1;
+		const to = ids.indexOf(id);
+		const start = from < 0 ? to : Math.min(from, to);
+		const toggled = data.links.slice(start, Math.max(from, to) + 1);
+		if (selectedIds.has(id)) {
+			remove(new Set(toggled.map(({ id }) => id)));
+		} else {
+			add(toggled);
+		}
+		anchor = id;
+	}
+
+	/** Escape ends the selection, unless it is meant for a dialog, a menu or the search. */
+	function onkeydown({ key, target }: KeyboardEvent) {
+		if (key !== 'Escape' || progress !== null || !(target instanceof Element)) return;
+		if (target === document.body || target.closest('.rows, .selection-bar')) clearSelection();
+	}
 
 	/** Shows the links for a search and the filters, with some of these changed, from the first page. */
 	function show(changes: Partial<Filters> = {}) {
@@ -154,6 +233,8 @@
 		void show();
 	}
 </script>
+
+<svelte:window {onkeydown} />
 
 <svelte:head>
 	<title>Links · bub</title>
@@ -276,6 +357,9 @@
 				folders={data.folders}
 				tags={data.tags}
 				canEdit={data.org.canEdit}
+				selected={selectedIds.has(link.id)}
+				selecting={selected.length > 0}
+				onselect={(range: boolean) => toggle(link.id, range)}
 			/>
 		{/each}
 	</ul>
@@ -307,6 +391,24 @@
 			<p>An admin needs to set up a domain before links can be created.</p>
 		{/if}
 	</div>
+{/if}
+
+{#if selected.length > 0}
+	<SelectionBar
+		links={selected}
+		{org}
+		folders={data.folders}
+		tags={data.tags}
+		elsewhere={selected.length - data.links.filter(({ id }) => selectedIds.has(id)).length}
+		all={data.links.every(({ id }) => selectedIds.has(id))}
+		paged={data.paging.pages > 1}
+		matching={data.paging.pages > 1 && complete !== query ? data.paging.count : null}
+		bind:progress
+		onselectpage={() => add(data.links)}
+		onselectmatching={selectMatching}
+		onchanged={(ids: string[]) => remove(new Set(ids))}
+		onclear={clearSelection}
+	/>
 {/if}
 
 <Drawer title="New link" bind:open={creating}>

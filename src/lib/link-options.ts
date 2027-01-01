@@ -1,3 +1,5 @@
+import type { Tag } from '#lib/labels.ts';
+
 /** The options of a link as pages get them. The password itself never leaves the server. */
 export type LinkOptions = {
 	indexable: boolean;
@@ -19,3 +21,14 @@ export type LinkState = 'active' | 'archived' | 'scheduled' | 'expired' | 'used 
 
 /** Whether a link worked once but doesn't anymore. */
 export const isOver = (state: LinkState) => state === 'expired' || state === 'used up';
+
+/** How many links one request can change. */
+export const MAX_AT_ONCE = 200;
+
+/** What selecting a link has to know about it. */
+export type SelectableLink = {
+	id: string;
+	state: LinkState;
+	folderId: string | null;
+	tags: Tag[];
+};
