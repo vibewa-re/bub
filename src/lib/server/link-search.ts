@@ -62,3 +62,21 @@ function readable(address: string): string {
 		return bare;
 	}
 }
+
+/** Reads what an address of the links page searches and filters by, and the condition for that. */
+export function readFilters(organizationId: string, parameters: URLSearchParams) {
+	const search = parameters.get('q')?.trim() ?? '';
+	const hostname = parameters.get('domain') ?? '';
+	const creator = parameters.get('creator') ?? '';
+	const folder = parameters.get('folder') ?? '';
+	const tagIds = [...new Set(parameters.get('tag')?.split(','))].filter(Boolean);
+	const found = and(
+		eq(domain.organizationId, organizationId),
+		hostname ? hasAddress(eq(pathDomain.hostname, hostname)) : undefined,
+		creator ? eq(link.createdBy, creator) : undefined,
+		folder ? inFolder(folder) : undefined,
+		tagIds.length > 0 ? hasTags(tagIds) : undefined,
+		search ? matches(search) : undefined
+	);
+	return { search, hostname, creator, folder, tagIds, found };
+}

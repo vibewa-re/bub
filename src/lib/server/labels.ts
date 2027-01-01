@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, type SQLWrapper } from 'drizzle-orm';
 import { MAX_LABEL_LENGTH, NO_FOLDER_NAME, type Tag } from '#lib/labels.ts';
 import { db } from '#lib/server/db/index.ts';
 import { folder, linkTag, tag } from '#lib/server/db/schema.ts';
@@ -26,8 +26,8 @@ export const listTags = (organizationId: string): Tag[] =>
 		.orderBy(asc(tag.nameKey))
 		.all();
 
-/** The tags of each of the links, for those that have any. */
-export function tagsOf(linkIds: string[]): Map<string, Tag[]> {
+/** The tags of each of the links, for those that have any. Takes their ids, or a query for them. */
+export function tagsOf(linkIds: string[] | SQLWrapper): Map<string, Tag[]> {
 	const rows = db
 		.select({ linkId: linkTag.linkId, id: tag.id, name: tag.name, color: tag.color })
 		.from(linkTag)

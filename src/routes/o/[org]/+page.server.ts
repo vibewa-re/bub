@@ -1,11 +1,11 @@
-import { and, count as rowCount, desc, eq, sql } from 'drizzle-orm';
+import { count as rowCount, desc, eq, sql } from 'drizzle-orm';
 import { requireMember } from '#lib/server/access.ts';
 import { clicksPerLink } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, link, user } from '#lib/server/db/schema.ts';
 import { listDomains } from '#lib/server/domains.ts';
 import { listFolders, listTags, tagsOf } from '#lib/server/labels.ts';
-import { hasAddress, hasTags, inFolder, matches, pathDomain } from '#lib/server/link-search.ts';
+import { readFilters } from '#lib/server/link-search.ts';
 import {
 	addressesOf,
 	creatorColumns,
@@ -15,23 +15,12 @@ import {
 } from '#lib/server/links.ts';
 import { avatarUrl } from '#lib/server/pictures.ts';
 import { paginate } from '#lib/server/paging.ts';
-import type { PageServerLoad } from './$types';
+import { selectionActions } from '#lib/server/selected-links.ts';
+import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
 	const org = requireMember(event);
-	const search = event.url.searchParams.get('q')?.trim() ?? '';
-	const hostname = event.url.searchParams.get('domain') ?? '';
-	const creator = event.url.searchParams.get('creator') ?? '';
-	const folder = event.url.searchParams.get('folder') ?? '';
-	const tagIds = [...new Set(event.url.searchParams.get('tag')?.split(','))].filter(Boolean);
-	const found = and(
-		eq(domain.organizationId, org.id),
-		hostname ? hasAddress(eq(pathDomain.hostname, hostname)) : undefined,
-		creator ? eq(link.createdBy, creator) : undefined,
-		folder ? inFolder(folder) : undefined,
-		tagIds.length > 0 ? hasTags(tagIds) : undefined,
-		search ? matches(search) : undefined
-	);
+	const { found, ...filters } = readFilters(org.id, event.url.searchParams);
 
 	const { count } = db
 		.select({ count: rowCount() })
@@ -86,15 +75,13 @@ export const load: PageServerLoad = async (event) => {
 
 	return {
 		links,
-		search,
-		hostname,
-		creator,
+		...filters,
 		creators,
-		folder,
 		folders: listFolders(org.id),
-		tagIds,
 		tags: listTags(org.id),
 		paging,
 		domains: listDomains(org.id)
 	};
 };
+
+export const actions: Actions = selectionActions;

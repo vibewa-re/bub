@@ -1,10 +1,12 @@
 <script lang="ts">
 	import Archive from '@lucide/svelte/icons/archive';
 	import ArchiveRestore from '@lucide/svelte/icons/archive-restore';
+	import Check from '@lucide/svelte/icons/check';
 	import CornerDownRight from '@lucide/svelte/icons/corner-down-right';
 	import MousePointerClick from '@lucide/svelte/icons/mouse-pointer-click';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import QrCode from '@lucide/svelte/icons/qr-code';
+	import SquareCheck from '@lucide/svelte/icons/square-check';
 	import Split from '@lucide/svelte/icons/split';
 	import Trash from '@lucide/svelte/icons/trash';
 	import { resolve } from '$app/paths';
@@ -38,7 +40,10 @@
 		domains,
 		folders,
 		tags,
-		canEdit
+		canEdit,
+		selected,
+		selecting,
+		onselect
 	}: {
 		link: {
 			id: string;
@@ -62,6 +67,11 @@
 		/** All there are to choose from. */
 		tags: Tag[];
 		canEdit: boolean;
+		selected: boolean;
+		/** Whether any link is selected, so that pressing this one selects it too. */
+		selecting: boolean;
+		/** Selects it or takes it out again, for a `range` with all from the last one. */
+		onselect: (range: boolean) => void;
 	} = $props();
 
 	let showingCode = $state(false);
@@ -75,6 +85,79 @@
 	let address = $derived(resolve('/o/[org]/links/[link]', { org, link: link.id }));
 	let aliases = $derived(link.addresses.length - 1);
 
+	/** Without the sites' icons, nothing else is in the place of the checkbox. */
+	let bare = $derived(!archived && (page.data.siteIcons ?? 'none') === 'none');
+
+	/** How long a finger has to stay on the row to select it, in milliseconds. */
+	const HOLD = 500;
+	/** How far it may slip meanwhile, in pixels. */
+	const SLIP = 10;
+
+	let touch: { x: number; y: number; timer: ReturnType<typeof setTimeout> } | null = null;
+	/** Whether the finger that is on the row, or just left it, has selected it. */
+	let held = false;
+
+	function letGo() {
+		clearTimeout(touch?.timer);
+		touch = null;
+	}
+
+	function hold() {
+		letGo();
+		held = true;
+		navigator.vibrate?.(10);
+		onselect(false);
+	}
+
+	/** Lets a finger that stays on the row select it, which starts selecting without a pointer. */
+	const holdable = (row: HTMLElement) => {
+		const listening = new AbortController();
+		const { signal } = listening;
+		row.addEventListener(
+			'pointerdown',
+			({ pointerType, isPrimary, clientX: x, clientY: y }) => {
+				letGo();
+				held = false;
+				if (pointerType !== 'touch' || !isPrimary || selecting) return;
+				touch = { x, y, timer: setTimeout(hold, HOLD) };
+			},
+			{ signal }
+		);
+		row.addEventListener(
+			'pointermove',
+			({ clientX, clientY }) => {
+				if (touch && Math.hypot(clientX - touch.x, clientY - touch.y) > SLIP) letGo();
+			},
+			{ signal }
+		);
+		for (const end of ['pointerup', 'pointercancel']) row.addEventListener(end, letGo, { signal });
+		// Android would open a menu for the link, some devices sooner than the timer runs out.
+		row.addEventListener(
+			'contextmenu',
+			(event) => {
+				if (!touch && !held) return;
+				event.preventDefault();
+				if (touch) hold();
+			},
+			{ signal }
+		);
+		// Lifting the finger must not open the link, or take it out of the selection right away.
+		row.addEventListener(
+			'click',
+			(event) => {
+				if (!held) return;
+				held = false;
+				event.preventDefault();
+				event.stopPropagation();
+			},
+			{ signal, capture: true }
+		);
+		return () => {
+			letGo();
+			listening.abort();
+		};
+	};
+
 	const date = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
 	const exact = new Intl.DateTimeFormat('en', {
 		dateStyle: 'medium',
@@ -84,8 +167,57 @@
 </script>
 
 <!-- The name's link covers the whole row. What else can be clicked lies on top of it. -->
-<li class="gap-3 leading-snug hover:bg-white/5">
-	<SiteIcon url={link.destination} {archived} />
+<li
+	class={[
+		'group gap-3 leading-snug',
+		selected ? 'bg-blue-bright/20' : 'hover:bg-white/5',
+		canEdit && 'holdable'
+	]}
+	{@attach canEdit && holdable}
+>
+	{#if canEdit}
+		<!-- The checkbox takes the place of the icon. Phones only have room for it while selecting. -->
+		<div
+			class={[
+				'grid flex-none place-items-center *:[grid-area:1/1]',
+				!selecting && 'max-sm:contents'
+			]}
+		>
+			<!-- While selecting, it covers the whole row, with everything that can be clicked there. -->
+			<button
+				class={[
+					'peer grid size-9 place-items-center rounded-lg',
+					selecting
+						? 'after:absolute after:inset-0 after:z-1'
+						: 'relative z-1 group-hover:opacity-100 focus-visible:opacity-100 max-sm:hidden',
+					!selecting && !bare && 'opacity-0'
+				]}
+				type="button"
+				role="checkbox"
+				aria-checked={selected}
+				aria-label="Select {name}"
+				onmousedown={(event) => {
+					// Shift would select the text in between.
+					if (event.shiftKey) event.preventDefault();
+				}}
+				onclick={(event) => onselect(event.shiftKey)}
+			>
+				<span class={['tile', selected && 'border-blue-bright bg-blue-bright text-white']}>
+					{#if selected}<Check class="size-5" strokeWidth={3} />{/if}
+				</span>
+			</button>
+			<div
+				class={[
+					'group-hover:opacity-0 peer-focus-visible:opacity-0',
+					selecting ? 'opacity-0' : 'max-sm:contents'
+				]}
+			>
+				<SiteIcon url={link.destination} {archived} />
+			</div>
+		</div>
+	{:else}
+		<SiteIcon url={link.destination} {archived} />
+	{/if}
 	<div class="min-w-0 flex-1">
 		<div class="flex items-center gap-1">
 			<!-- Without enough room, the domain gets cut off first, because the path tells links apart. -->
@@ -199,6 +331,7 @@
 				{ icon: QrCode, label: 'QR code', run: () => (showingCode = true) },
 				...(canEdit
 					? [
+							{ icon: SquareCheck, label: 'Select', run: () => onselect(false) },
 							{ icon: Pencil, label: 'Edit', run: () => (editing = true) },
 							{
 								icon: archived ? ArchiveRestore : Archive,
@@ -227,3 +360,14 @@
 		This deletes <strong>{name}</strong> and its click history.
 	</ConfirmDialog>
 {/if}
+
+<style>
+	/* Holding a finger on the row selects it, instead of its text or a preview of its link. */
+	@media (pointer: coarse) {
+		.holdable {
+			-webkit-touch-callout: none;
+			-webkit-user-select: none;
+			user-select: none;
+		}
+	}
+</style>
