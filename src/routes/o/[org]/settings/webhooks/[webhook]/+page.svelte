@@ -193,7 +193,7 @@
 	{/if}
 </section>
 
-<section class="section max-w-2xl">
+<section class="section max-w-2xl grid-cols-[minmax(0,1fr)]">
 	<h2>Verify requests</h2>
 	<p>
 		Anyone can send something to the receiver. Only what is signed with the secret comes from bub,
