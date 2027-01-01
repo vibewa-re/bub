@@ -10,6 +10,7 @@
 	import Settings from '@lucide/svelte/icons/settings';
 	import Tag from '@lucide/svelte/icons/tag';
 	import Users from '@lucide/svelte/icons/users';
+	import Webhook from '@lucide/svelte/icons/webhook';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly } from 'svelte/transition';
 	import { resolve } from '$app/paths';
@@ -94,6 +95,13 @@
 							aria-current={current('oauth-apps')}
 						>
 							<Blocks />OAuth apps
+						</a>
+						<a
+							class="nav-link"
+							href={resolve('/o/[org]/settings/webhooks', { org })}
+							aria-current={current('webhooks')}
+						>
+							<Webhook />Webhooks
 						</a>
 					{/if}
 				</div>

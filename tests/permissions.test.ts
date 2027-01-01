@@ -42,7 +42,7 @@ async function join(name: string, role: string): Promise<Visitor> {
 let counter = 0;
 const unique = (prefix: string) => `${prefix}-${++counter}`;
 
-function newest(table: 'domain' | 'link' | 'folder' | 'tag'): string {
+function newest(table: 'domain' | 'link' | 'folder' | 'tag' | 'webhook'): string {
 	return bub.db
 		.prepare<[], { id: string }>(`SELECT id FROM "${table}" ORDER BY rowid DESC LIMIT 1`)
 		.get()!.id;
@@ -76,6 +76,22 @@ async function addTag(): Promise<string> {
 	return newest('tag');
 }
 
+const webhookFields = () => ({
+	name: unique('Webhook'),
+	url: 'https://hooks.example/',
+	'event-link.deleted': 'on'
+});
+
+/** An organization can only have so many of them, which these tests would get to. */
+const clearWebhooks = () => bub.db.prepare('DELETE FROM webhook').run();
+
+async function addWebhook(): Promise<string> {
+	clearWebhooks();
+	const reply = await owner.submit(`/o/${slug}/settings/webhooks?/create`, webhookFields());
+	expect(reply.status).toBe(200);
+	return newest('webhook');
+}
+
 async function addMember(): Promise<string> {
 	const name = unique('member');
 	await join(name, 'viewer');
@@ -95,7 +111,8 @@ const contents = () =>
 		'link_path',
 		'folder',
 		'tag',
-		'link_tag'
+		'link_tag',
+		'webhook'
 	].map((table) => bub.db.prepare(`SELECT * FROM "${table}" ORDER BY rowid`).all());
 
 type Action = {
@@ -165,6 +182,19 @@ const views: Action[] = [
 		name: 'open the settings of the organization',
 		allowed: admins,
 		prepare: () => Promise.resolve((person) => person.get(`/o/${slug}/settings`))
+	},
+	{
+		name: 'see the webhooks',
+		allowed: admins,
+		prepare: () => Promise.resolve((person) => person.get(`/o/${slug}/settings/webhooks`))
+	},
+	{
+		name: 'open a webhook',
+		allowed: admins,
+		prepare: async () => {
+			const webhook = await addWebhook();
+			return (person) => person.get(`/o/${slug}/settings/webhooks/${webhook}`);
+		}
 	}
 ];
 
@@ -359,6 +389,25 @@ const changes: Action[] = [
 		}
 	},
 	{
+		name: 'add a webhook',
+		allowed: admins,
+		prepare: () => {
+			clearWebhooks();
+			return Promise.resolve((person) =>
+				person.submit(`/o/${slug}/settings/webhooks?/create`, webhookFields())
+			);
+		}
+	},
+	...(['save', 'secret', 'off', 'delete'] as const).map((action): Action => ({
+		name: `${action} a webhook`,
+		allowed: admins,
+		prepare: async () => {
+			const webhook = await addWebhook();
+			return (person) =>
+				person.submit(`/o/${slug}/settings/webhooks/${webhook}?/${action}`, webhookFields());
+		}
+	})),
+	{
 		name: 'rename the organization',
 		allowed: admins,
 		prepare: () => {
@@ -466,6 +515,7 @@ test('an admin of one organization has no reach into another', async () => {
 	const own = newest('domain');
 	const member = await addMember();
 	const invitation = await bub.invite(owner, slug, emailOf(unique('invited')));
+	const webhook = `/o/elsewhere/settings/webhooks/${await addWebhook()}`;
 	const before = contents();
 
 	const replies = await Promise.all([
@@ -495,7 +545,12 @@ test('an admin of one organization has no reach into another', async () => {
 		outsider.submit('/o/elsewhere/tags?/save', { id: tag, name: 'Taken over', color: 'red' }),
 		outsider.submit('/o/elsewhere/settings/members?/cancel', { invitation }),
 		outsider.submit('/o/elsewhere/settings/members?/role', { member, role: 'admin' }),
-		outsider.submit('/o/elsewhere/settings/members?/remove', { member })
+		outsider.submit('/o/elsewhere/settings/members?/remove', { member }),
+		outsider.get(webhook),
+		outsider.submit(`${webhook}?/save`, webhookFields()),
+		outsider.submit(`${webhook}?/test`, { event: 'link.created' }),
+		outsider.submit(`${webhook}?/secret`),
+		outsider.submit(`${webhook}?/delete`)
 	]);
 
 	for (const reply of replies) expect(reply.status).toBeGreaterThanOrEqual(400);

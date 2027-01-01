@@ -12,6 +12,7 @@ import { startClickStore } from '#lib/server/click-store.ts';
 import { startLocations } from '#lib/server/locations.ts';
 import { db } from '#lib/server/db/index.ts';
 import { appHostname, requestHostname, serveShortDomain } from '#lib/server/router.ts';
+import { startWebhooks } from '#lib/server/webhooks/deliver.ts';
 
 /** Fetches the main font along with the page. Its extended Latin half and the monospace font stay on demand. */
 const preload: NonNullable<ResolveOptions['preload']> = (file) =>
@@ -25,6 +26,7 @@ export const init: ServerInit = async () => {
 	await startClickStore();
 	scheduleClickDeletion();
 	startLocations();
+	startWebhooks();
 };
 
 /**

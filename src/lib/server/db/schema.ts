@@ -13,6 +13,7 @@ import type { Scope } from '../../api/keys';
 import { tagColors } from '../../labels';
 import { locationSources } from '../../location-sources';
 import { siteIconSources } from '../../site-icons';
+import type { WebhookEvent } from '../../webhooks';
 import { member, organization, user } from './auth.schema';
 
 export * from './auth.schema';
@@ -197,6 +198,64 @@ export const apiKey = sqliteTable(
 		createdAt: createdAt()
 	},
 	(table) => [index('api_key_organization_idx').on(table.organizationId)]
+);
+
+/** An address of an organization's choice that bub tells about what happens to its links. */
+export const webhook = sqliteTable(
+	'webhook',
+	{
+		id: id(),
+		organizationId: text('organization_id')
+			.notNull()
+			.references(() => organization.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		url: text('url').notNull(),
+		/** What requests are signed with. Encrypted and not hashed, because signing takes all of it. */
+		secret: text('secret').notNull(),
+		events: text('events', { mode: 'json' }).$type<WebhookEvent[]>().notNull(),
+		/** How many events in a row never arrived. Enough of them turn the webhook off. */
+		failures: integer('failures').notNull().default(0),
+		/** Since when it is off, by hand or because of failures. Null while it is on. */
+		disabledAt: integer('disabled_at', { mode: 'timestamp_ms' }),
+		createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+		createdAt: createdAt()
+	},
+	(table) => [index('webhook_organization_idx').on(table.organizationId)]
+);
+
+/**
+ * An event on its way to a webhook, and for a while afterwards what became of it. It is stored
+ * together with the change it is about, so that none gets lost when bub stops.
+ */
+export const webhookDelivery = sqliteTable(
+	'webhook_delivery',
+	{
+		id: id(),
+		webhookId: text('webhook_id')
+			.notNull()
+			.references(() => webhook.id, { onDelete: 'cascade' }),
+		/** Names the event to the receiver. Webhooks that are told about the same one share it. */
+		eventId: text('event_id').notNull(),
+		event: text('event').$type<WebhookEvent>().notNull(),
+		/** The exact JSON to send, which the signature is about. */
+		body: text('body').notNull(),
+		test: integer('test', { mode: 'boolean' }).notNull().default(false),
+		attempts: integer('attempts').notNull().default(0),
+		/** When to send it, or to try again. Null once bub is done with it. */
+		nextAttemptAt: integer('next_attempt_at', { mode: 'timestamp_ms' }),
+		deliveredAt: integer('delivered_at', { mode: 'timestamp_ms' }),
+		/** How the last try went: the status and the start of the answer, or why there is none. */
+		status: integer('status'),
+		response: text('response'),
+		error: text('error'),
+		createdAt: createdAt()
+	},
+	(table) => [
+		index('webhook_delivery_created_idx').on(table.webhookId, table.createdAt),
+		index('webhook_delivery_next_idx')
+			.on(table.webhookId, table.nextAttemptAt)
+			.where(sql`${table.nextAttemptAt} is not null`)
+	]
 );
 
 /**

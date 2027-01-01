@@ -82,7 +82,7 @@ const linkPath = z
 	.max(255)
 	.describe('Without slashes at either end. Empty for the address of the domain itself.');
 
-const Link = z
+export const Link = z
 	.object({
 		id,
 		url: z.string().describe('The short link.'),

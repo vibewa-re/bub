@@ -635,6 +635,10 @@ describe('the MCP server', () => {
 		const names = tools.map(({ name }) => name);
 		expect(names).toContain('create_link');
 		expect(names).toContain('get_analytics');
+		// What an agent reads before it writes a receiver for webhooks.
+		const guide = await call(access_token, 'get_guide', {});
+		expect(names).toContain('get_guide');
+		expect(JSON.parse(guide.text).guides[0].url).toMatch(/\/docs\/webhooks\.md$/);
 		expect(new Set(names).size).toBe(names.length);
 		for (const { name, inputSchema } of tools) {
 			expect(inputSchema.type, name).toBe('object');

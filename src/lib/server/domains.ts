@@ -13,6 +13,7 @@ import { domain, link, linkPath } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
 import { parseHostname } from '#lib/server/hostname.ts';
 import { checkOwnership, isLocal } from '#lib/server/ownership.ts';
+import { announceLinks } from '#lib/server/webhooks/announce.ts';
 
 /** Matches the domains of an organization that links can be on: verified ones, except mirrors. */
 export const canHoldLinks = (organizationId: string) =>
@@ -201,14 +202,33 @@ export async function verifyDomain(claim: {
 export async function deleteDomain(domainId: string): Promise<void> {
 	const cloudflareId = db.transaction((tx) => {
 		const found = tx
-			.select({ cloudflareHostnameId: domain.cloudflareHostnameId })
+			.select({
+				organizationId: domain.organizationId,
+				cloudflareHostnameId: domain.cloudflareHostnameId
+			})
 			.from(domain)
 			.where(eq(domain.id, domainId))
 			.get();
-		const links = tx.select({ id: link.id }).from(link).where(eq(link.domainId, domainId)).all();
-		forgetLinks(links.map(({ id }) => id));
+		if (!found) return null;
+		const links = tx
+			.select({ id: link.id })
+			.from(link)
+			.where(eq(link.domainId, domainId))
+			.all()
+			.map(({ id }) => id);
+		/** Links elsewhere, which only lose their aliases. */
+		const others = tx
+			.selectDistinct({ id: link.id })
+			.from(linkPath)
+			.innerJoin(link, eq(link.id, linkPath.linkId))
+			.where(and(eq(linkPath.domainId, domainId), ne(link.domainId, domainId)))
+			.all()
+			.map(({ id }) => id);
+		announceLinks(found.organizationId, 'link.deleted', links);
+		forgetLinks(links);
 		tx.delete(domain).where(eq(domain.id, domainId)).run();
-		return found?.cloudflareHostnameId ?? null;
+		announceLinks(found.organizationId, 'link.updated', others);
+		return found.cloudflareHostnameId;
 	});
 	if (cloudflareId) await removeCustomHostnames([cloudflareId]);
 }

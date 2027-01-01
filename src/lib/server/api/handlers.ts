@@ -1,5 +1,4 @@
 /** What each operation of the API does. `#lib/api/operations.ts` says what goes in and comes out. */
-import { ORIGIN } from '$app/env/private';
 import { randomBytes } from 'node:crypto';
 import { and, asc, desc, eq, lt, or } from 'drizzle-orm';
 import type * as z from 'zod';
@@ -10,11 +9,11 @@ import { clicksPerLink, forgetLinks } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, folder, link, tag } from '#lib/server/db/schema.ts';
 import { addDomain, canHoldLinks, deleteDomain, verifyDomain } from '#lib/server/domains.ts';
-import { checkName, listFolders, listTags, nameKey, tagsOf } from '#lib/server/labels.ts';
+import { checkName, listFolders, listTags, nameKey } from '#lib/server/labels.ts';
 import { hasAddress, hasTags, inFolder, matches, pathDomain } from '#lib/server/link-search.ts';
-import { addressesOf, linkOptions, linkState, saveLink } from '#lib/server/links.ts';
+import { addressesOf, saveLink, showLinks, shownColumns } from '#lib/server/links.ts';
 import { ownershipRecord } from '#lib/server/ownership.ts';
-import { shortUrl } from '#lib/short-url.ts';
+import { announceLinks } from '#lib/server/webhooks/announce.ts';
 import { ApiError, notFound } from './errors.ts';
 import type { Holder } from './holder.ts';
 
@@ -38,21 +37,11 @@ type Handlers = {
 	) => Output<(typeof operations)[Id]> | Promise<Output<(typeof operations)[Id]>>;
 };
 
-const linkColumns = {
-	id: link.id,
-	domainId: link.domainId,
-	destination: link.destination,
-	...linkOptions,
-	folderId: link.folderId,
-	archivedAt: link.archivedAt,
-	createdAt: link.createdAt
-};
-
 type LinkRow = ReturnType<typeof findLink> & {};
 
 const findLink = (organizationId: string, linkId: string) =>
 	db
-		.select(linkColumns)
+		.select(shownColumns)
 		.from(link)
 		.innerJoin(domain, eq(domain.id, link.domainId))
 		.where(and(eq(link.id, linkId), eq(domain.organizationId, organizationId)))
@@ -70,31 +59,8 @@ const iso = (moment: Date | null) => moment?.toISOString() ?? null;
 async function describeLinks(organizationId: string, rows: LinkRow[]) {
 	if (rows.length === 0) return [];
 	const ids = rows.map(({ id }) => id);
-	const addresses = addressesOf(ids);
-	const tags = tagsOf(ids);
 	const clicks = await clicksPerLink(organizationId, ids);
-
-	return rows.map(({ archivedAt, ...row }) => {
-		const [main, ...aliases] = addresses.get(row.id) ?? [];
-		const state = linkState({ archivedAt, ...row });
-		return {
-			...row,
-			url: main ? shortUrl(ORIGIN, main.hostname, main.path) : '',
-			path: main?.path ?? '',
-			aliases: aliases.map(({ domainId, hostname, path }) => ({
-				domainId,
-				path,
-				url: shortUrl(ORIGIN, hostname, path)
-			})),
-			startsAt: iso(row.startsAt),
-			expiresAt: iso(row.expiresAt),
-			archived: archivedAt !== null,
-			state: state === 'used up' ? ('used_up' as const) : state,
-			tagIds: (tags.get(row.id) ?? []).map(({ id }) => id),
-			clicks: clicks.get(row.id) ?? 0,
-			createdAt: row.createdAt.toISOString()
-		};
-	});
+	return showLinks(rows).map((shown) => ({ ...shown, clicks: clicks.get(shown.id) ?? 0 }));
 }
 
 async function describeLink(organizationId: string, linkId: string) {
@@ -217,7 +183,7 @@ export const handlers: Handlers = {
 		const { id: organizationId } = holder.organization;
 		const after = query.cursor ? readCursor(query.cursor) : null;
 		const rows = db
-			.select(linkColumns)
+			.select(shownColumns)
 			.from(link)
 			.innerJoin(domain, eq(domain.id, link.domainId))
 			.where(
@@ -323,10 +289,13 @@ export const handlers: Handlers = {
 		}
 
 		if (archived !== undefined && archived !== (current.archivedAt !== null)) {
-			db.update(link)
-				.set({ archivedAt: archived ? new Date() : null })
-				.where(eq(link.id, current.id))
-				.run();
+			db.transaction((tx) => {
+				tx.update(link)
+					.set({ archivedAt: archived ? new Date() : null })
+					.where(eq(link.id, current.id))
+					.run();
+				announceLinks(organizationId, 'link.updated', [current.id]);
+			});
 		}
 		return describeLink(organizationId, current.id);
 	},
@@ -334,6 +303,7 @@ export const handlers: Handlers = {
 	deleteLink: ({ holder, params }) => {
 		const { id } = requireLink(holder.organization.id, params.linkId);
 		db.transaction((tx) => {
+			announceLinks(holder.organization.id, 'link.deleted', [id]);
 			forgetLinks([id]);
 			tx.delete(link).where(eq(link.id, id)).run();
 		});

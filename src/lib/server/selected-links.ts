@@ -1,5 +1,5 @@
 import { fail, type RequestEvent } from '@sveltejs/kit';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import { NO_FOLDER } from '#lib/labels.ts';
 import { MAX_AT_ONCE } from '#lib/link-options.ts';
 import { requireMember } from '#lib/server/access.ts';
@@ -7,6 +7,7 @@ import { forgetLinks } from '#lib/server/click-store.ts';
 import { db } from '#lib/server/db/index.ts';
 import { domain, folder, link, linkTag, tag } from '#lib/server/db/schema.ts';
 import { text } from '#lib/server/form.ts';
+import { announceLinks } from '#lib/server/webhooks/announce.ts';
 
 const idsIn = (data: FormData, name: string) => [
 	...new Set(
@@ -41,6 +42,24 @@ const changing =
 		return change({ organizationId: org.id, data, linkIds });
 	};
 
+/** Archives or unarchives the links, leaving alone those that are that way already. */
+function setArchived({ organizationId, linkIds }: Selection, archivedAt: Date | null) {
+	const others = archivedAt ? isNull(link.archivedAt) : isNotNull(link.archivedAt);
+	db.transaction((tx) => {
+		const changed = tx
+			.update(link)
+			.set({ archivedAt })
+			.where(and(inArray(link.id, linkIds), others))
+			.returning({ id: link.id })
+			.all();
+		announceLinks(
+			organizationId,
+			'link.updated',
+			changed.map(({ id }) => id)
+		);
+	});
+}
+
 /** Form actions that change several links at once, whose ids are in the field `links`. */
 export const selectionActions = {
 	move: changing(({ organizationId, data, linkIds }) => {
@@ -56,7 +75,10 @@ export const selectionActions = {
 				return fail(400, { message: "This folder doesn't exist anymore. Choose another one." });
 			}
 		}
-		db.update(link).set({ folderId }).where(inArray(link.id, linkIds)).run();
+		db.transaction((tx) => {
+			tx.update(link).set({ folderId }).where(inArray(link.id, linkIds)).run();
+			announceLinks(organizationId, 'link.updated', linkIds);
+		});
 	}),
 	/** Puts on the tags in `add` and takes off those in `remove`. The links keep their others. */
 	tag: changing(({ organizationId, data, linkIds }) => {
@@ -83,20 +105,15 @@ export const selectionActions = {
 					.onConflictDoNothing()
 					.run();
 			}
+			announceLinks(organizationId, 'link.updated', linkIds);
 		});
 	}),
-	archive: changing(({ linkIds }) => {
-		// Those that are archived already keep the moment they were.
-		db.update(link)
-			.set({ archivedAt: new Date() })
-			.where(and(inArray(link.id, linkIds), isNull(link.archivedAt)))
-			.run();
-	}),
-	unarchive: changing(({ linkIds }) => {
-		db.update(link).set({ archivedAt: null }).where(inArray(link.id, linkIds)).run();
-	}),
-	delete: changing(({ linkIds }) => {
+	// Those that are archived already keep the moment they were.
+	archive: changing((selection) => setArchived(selection, new Date())),
+	unarchive: changing((selection) => setArchived(selection, null)),
+	delete: changing(({ organizationId, linkIds }) => {
 		db.transaction((tx) => {
+			announceLinks(organizationId, 'link.deleted', linkIds);
 			forgetLinks(linkIds);
 			tx.delete(link).where(inArray(link.id, linkIds)).run();
 		});

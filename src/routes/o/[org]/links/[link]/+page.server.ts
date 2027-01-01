@@ -17,6 +17,7 @@ import {
 	readLinkForm,
 	saveLink
 } from '#lib/server/links.ts';
+import { announceLinks } from '#lib/server/webhooks/announce.ts';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
 function requireLink(event: Pick<RequestEvent, 'locals' | 'params'>, atLeast?: Role) {
@@ -75,8 +76,11 @@ export const load: PageServerLoad = async (event) => {
 };
 
 function setArchived(event: RequestEvent, archivedAt: Date | null) {
-	const { link: found } = requireLink(event, 'editor');
-	db.update(link).set({ archivedAt }).where(eq(link.id, found.id)).run();
+	const { org, link: found } = requireLink(event, 'editor');
+	db.transaction((tx) => {
+		tx.update(link).set({ archivedAt }).where(eq(link.id, found.id)).run();
+		announceLinks(org.id, 'link.updated', [found.id]);
+	});
 }
 
 export const actions: Actions = {
@@ -97,6 +101,7 @@ export const actions: Actions = {
 	delete: (event) => {
 		const { org, link: found } = requireLink(event, 'editor');
 		db.transaction((tx) => {
+			announceLinks(org.id, 'link.deleted', [found.id]);
 			forgetLinks([found.id]);
 			tx.delete(link).where(eq(link.id, found.id)).run();
 		});
