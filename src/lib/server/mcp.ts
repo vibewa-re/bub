@@ -7,6 +7,7 @@ import { ORIGIN } from '$app/env/private';
 import { isHttpError, type RequestEvent } from '@sveltejs/kit';
 import * as z from 'zod';
 import { allows, MCP_PATH } from '#lib/api/keys.ts';
+import { guides } from '#lib/docs.ts';
 import { operations, type Operation, type OperationId } from '#lib/api/operations.ts';
 import { OAUTH_PATHS } from '#lib/oauth.ts';
 import { ApiError } from './api/errors.ts';
@@ -85,12 +86,31 @@ const tools = new Map<string, Tool>(
 	})
 );
 
+/** The one tool that is no operation of the API: it only says where the documentation is. */
+const guideTool = {
+	name: 'get_guide',
+	title: 'Find the documentation',
+	description:
+		'Find the documentation. Returns links to the guides of bub, as Markdown, and what each is ' +
+		'about, such as how to receive webhooks and verify them.',
+	inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+	annotations: {
+		readOnlyHint: true,
+		destructiveHint: false,
+		idempotentHint: true,
+		openWorldHint: false
+	}
+};
+
 /** What each tool is for, for the page that tells people about them. */
-export const toolList = [...tools.values()].map(({ definition, operation }) => ({
-	name: definition.name as string,
-	summary: operation.summary,
-	scope: operation.scope
-}));
+export const toolList = [
+	...[...tools.values()].map(({ definition, operation }) => ({
+		name: definition.name as string,
+		summary: operation.summary,
+		scope: operation.scope
+	})),
+	{ name: guideTool.name, summary: guideTool.title, scope: null }
+];
 
 type Id = string | number | null;
 
@@ -185,16 +205,20 @@ async function answer(holder: Holder, method: string, params: Record<string, unk
 					`Manages the short links of the organization "${holder.organization.name}" on the ` +
 					`link shortener at ${ORIGIN}: its links, the folders and tags that sort them, its ` +
 					'domains and how often links were clicked. A link needs the id of a verified domain, ' +
-					'which `list_domains` has.'
+					'which `list_domains` has. To write code that receives webhooks from bub and verifies ' +
+					'them, read what `get_guide` points to first.'
 			};
 		}
 		case 'ping':
 			return {};
 		case 'tools/list':
 			return {
-				tools: [...tools.values()]
-					.filter(({ operation }) => allows(holder.scopes, operation.scope))
-					.map(({ definition }) => definition)
+				tools: [
+					...[...tools.values()]
+						.filter(({ operation }) => allows(holder.scopes, operation.scope))
+						.map(({ definition }) => definition),
+					guideTool
+				]
 			};
 		case 'tools/call':
 			return callTool(holder, params);
@@ -214,6 +238,7 @@ const asText = (value: unknown) =>
 			: JSON.stringify(value);
 
 async function callTool(holder: Holder, { name, arguments: sent }: Record<string, unknown>) {
+	if (name === guideTool.name) return said(JSON.stringify({ guides }));
 	const tool = typeof name === 'string' ? tools.get(name) : undefined;
 	if (!tool) throw new RpcError(-32602, `bub has no tool called ${String(name)}.`);
 	const rest = { ...(isRecord(sent) ? sent : {}) };

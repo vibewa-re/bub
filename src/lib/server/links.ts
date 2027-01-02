@@ -1,3 +1,4 @@
+import { ORIGIN } from '$app/env/private';
 import { hashPassword } from 'better-auth/crypto';
 import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { nameLoggedDomain } from '#lib/server/click-store.ts';
@@ -7,7 +8,10 @@ import { NO_FOLDER } from '#lib/labels.ts';
 import type { Creator, LinkAddress, LinkState } from '#lib/link-options.ts';
 import { canHoldLinks } from '#lib/server/domains.ts';
 import { text } from '#lib/server/form.ts';
+import { tagsOf } from '#lib/server/labels.ts';
 import { avatarUrl } from '#lib/server/pictures.ts';
+import { announceLinks } from '#lib/server/webhooks/announce.ts';
+import { shortUrl } from '#lib/short-url.ts';
 
 /** Returns the absolute http(s) URL, or null when the input is not one. */
 export function parseWebUrl(input: string): string | null {
@@ -252,6 +256,8 @@ export async function saveLink(
 					.run();
 			}
 		}
+		const event = 'linkId' in target ? 'link.updated' : 'link.created';
+		announceLinks(own.organizationId, event, [linkId]);
 		return { id: linkId };
 	});
 }
@@ -321,4 +327,50 @@ export function linkState({
 	if (maxUses !== null && uses >= maxUses) return 'used up';
 	if (startsAt && now < startsAt) return 'scheduled';
 	return 'active';
+}
+
+/** What `showLinks` needs to know of each link. */
+export const shownColumns = {
+	id: link.id,
+	domainId: link.domainId,
+	destination: link.destination,
+	...linkOptions,
+	folderId: link.folderId,
+	archivedAt: link.archivedAt,
+	createdAt: link.createdAt
+};
+
+type ShownRow = Pick<
+	typeof link.$inferSelect,
+	Exclude<keyof typeof shownColumns, 'hasPassword'>
+> & { hasPassword: boolean };
+
+const iso = (moment: Date | null) => moment?.toISOString() ?? null;
+
+/** Links as programs get them, from the API and through webhooks, except for their clicks. */
+export function showLinks(rows: ShownRow[]) {
+	const ids = rows.map(({ id }) => id);
+	const addresses = addressesOf(ids);
+	const tags = tagsOf(ids);
+
+	return rows.map(({ archivedAt, ...row }) => {
+		const [main, ...aliases] = addresses.get(row.id) ?? [];
+		const state = linkState({ archivedAt, ...row });
+		return {
+			...row,
+			url: main ? shortUrl(ORIGIN, main.hostname, main.path) : '',
+			path: main?.path ?? '',
+			aliases: aliases.map(({ domainId, hostname, path }) => ({
+				domainId,
+				path,
+				url: shortUrl(ORIGIN, hostname, path)
+			})),
+			startsAt: iso(row.startsAt),
+			expiresAt: iso(row.expiresAt),
+			archived: archivedAt !== null,
+			state: state === 'used up' ? ('used_up' as const) : state,
+			tagIds: (tags.get(row.id) ?? []).map(({ id }) => id),
+			createdAt: row.createdAt.toISOString()
+		};
+	});
 }

@@ -8,10 +8,11 @@ import { link } from '#lib/server/db/schema.ts';
 import { deviceOf, readHints } from '#lib/server/devices.ts';
 import { locationOf, unknownLocation } from '#lib/server/locations.ts';
 import { siteOf } from '#lib/server/sites.ts';
+import { announceClick } from '#lib/server/webhooks/announce.ts';
 
 /**
  * Stores a visit to a link, and counts it unless it was a bot's. Bots don't use up limited links
- * either, or posting one in a chat would, because of the preview.
+ * either, or posting one in a chat would, because of the preview. Webhooks don't hear of them.
  */
 export function recordClick(
 	{ id: linkId, destination }: { id: string; destination: string },
@@ -60,5 +61,12 @@ export function recordClick(
 			.set({ uses: sql`${link.uses} + 1` })
 			.where(and(eq(link.id, linkId), isNotNull(link.maxUses)))
 			.run();
+		announceClick(organizationId, linkId, {
+			createdAt,
+			hostname,
+			path,
+			site: siteOf(referrer),
+			...about
+		});
 	});
 }

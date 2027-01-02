@@ -70,6 +70,22 @@ export const invitationMessage = (
 		{ label: 'Open invitation', url: `${ORIGIN}/invite/${invitation.id}` }
 	);
 
+export const webhookDisabledMessage = (
+	to: string,
+	webhook: { id: string; name: string; url: string; organization: string; slug: string }
+) =>
+	compose(
+		to,
+		`Webhook ${webhook.name} was turned off`,
+		[
+			`The last events that bub sent to ${webhook.url} for ${webhook.organization} never arrived, so it stopped sending any. Once the address works again, turn the webhook back on.`
+		],
+		{
+			label: 'Open webhook',
+			url: `${ORIGIN}/o/${webhook.slug}/settings/webhooks/${webhook.id}`
+		}
+	);
+
 function compose(
 	to: string,
 	subject: string,

@@ -59,7 +59,7 @@ This writes the whole database to a file, and bub can keep running meanwhile:
 docker compose exec -T bub node backup.ts > bub-backup.db
 ```
 
-The click counts are part of it, although bub keeps them in a file of their own. While a backup runs, new clicks wait to be counted, and a second backup waits for the first. Keep the file private, because it contains everyone's email addresses and password hashes. If you [limit how long clicks are kept](#click-history), older backups still contain the deleted ones. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email and Cloudflare for SaaS have to be set up again after restoring, and [two-factor authentication](#two-factor-authentication-and-passkeys) has to be turned off on the server for everyone who uses it.
+The click counts are part of it, although bub keeps them in a file of their own. While a backup runs, new clicks wait to be counted, and a second backup waits for the first. Keep the file private, because it contains everyone's email addresses and password hashes. If you [limit how long clicks are kept](#click-history), older backups still contain the deleted ones. Also keep a copy of `.env`: without its `BETTER_AUTH_SECRET`, email and Cloudflare for SaaS have to be set up again after restoring, every [webhook](#webhooks) needs a new secret, and [two-factor authentication](#two-factor-authentication-and-passkeys) has to be turned off on the server for everyone who uses it.
 
 For a backup every night at four, create the directory `backups`, run `crontab -e` and add this line with the path of your own directory. It keeps the last 30 days:
 
@@ -219,7 +219,7 @@ Behind a proxy, bub has to [know the visitor's address](#with-your-own-proxy), o
 
 ## Click history
 
-bub doesn't keep clicks on their own. It counts how many there were in each hour on each link, by the domain and path that were opened, the site they came from, their campaign, the browser, system and display size, and the [location](#locations). It stores no IP address, no user agent and no full address of the page someone came from. That is also why bub counts clicks and not visitors.
+bub doesn't keep clicks on their own. It counts how many there were in each hour on each link, by the domain and path that were opened, the site they came from, their campaign, the browser, system and display size, and the [location](#locations). It stores no IP address, no user agent and no full address of the page someone came from. That is also why bub counts clicks and not visitors. The one exception are [webhooks](#webhooks) that are told about clicks.
 
 The counts stay until their link is deleted, unless an administrator sets a limit under Instance settings. Older ones are then deleted automatically, within an hour after a day (in UTC) gets too old.
 
@@ -285,13 +285,39 @@ The same page lists every app that members connected to the organization, where 
 
 ### MCP
 
-AI assistants and other programs that speak the [Model Context Protocol](https://modelcontextprotocol.io) find everything the API offers as tools at `/mcp` of your bub, such as `https://bub.example.com/mcp`. Add that address to the program as a remote MCP server, for example:
+AI assistants and other programs that speak the [Model Context Protocol](https://modelcontextprotocol.io) find everything the API offers as tools, and one that points to this documentation, at `/mcp` of your bub, such as `https://bub.example.com/mcp`. Add that address to the program as a remote MCP server, for example:
 
 ```sh
 claude mcp add --transport http bub https://bub.example.com/mcp
 ```
 
 The program registers itself and opens bub in the browser to log in, as an OAuth app does. The page that asks for access says where people are sent afterwards, and warns when an app registered itself or belongs to an organization they aren't in, because then its name is all bub knows about it. A program that can't open a browser can send an API key in the `Authorization` header instead. The MCP page in the organization's settings lists the tools, and has the steps that add bub to Claude, ChatGPT, Le Chat, Cursor, VS Code, Windsurf, Claude Code, Codex and Gemini CLI.
+
+### Webhooks
+
+bub can tell other programs when a link is created, changed, deleted or clicked. An admin adds their addresses on the Webhooks page in the organization's settings and chooses the events for each, up to 20 webhooks. bub then sends a `POST` request with JSON such as this:
+
+```json
+{
+  "id": "evt_…",
+  "event": "link.clicked",
+  "createdAt": "2026-01-31T12:00:00.000Z",
+  "data": {
+    "link": { "id": "…", "url": "https://go.example.com/menu", "destination": "https://example.com/menu", … },
+    "click": { "source": "example.org", "browser": "Firefox", "country": "US", … }
+  }
+}
+```
+
+The link looks as it does in the API, without its number of clicks. `/api/v1/openapi.json` describes every field. Archiving a link counts as changing it, and so does losing an alias because its domain is deleted. Renaming or deleting a folder or tag doesn't count as changing its links. Clicks of bots aren't sent, and the others contain no IP address and no user agent.
+
+Requests are signed as [Standard Webhooks](https://www.standardwebhooks.com) has it, which has libraries for most languages that check this with the secret. bub shows the secret once, and can replace it with a new one.
+
+[Receiving webhooks](docs/webhooks.md) has everything for writing a receiver: what it has to do, code that verifies requests in JavaScript and Python, and an example to test with. The page of a webhook has the code too, and instructions to copy for an AI agent. Agents that are connected over [MCP](#mcp) find the documentation with the tool `get_guide`.
+
+Any answer with a status from 200 to 299 within 10 seconds means that the event arrived. Otherwise bub tries again after a minute, ten minutes, an hour and six hours. An event can arrive twice, always with the same `id`, and events can arrive in another order than they happened. After 20 events in a row that never arrived, bub turns the webhook off and emails the organization's admins if [email](#email) is on.
+
+The page of a webhook shows its last 100 events with what the receiver answered, for up to seven days, and can send made-up data to try it. For clicks, that means bub keeps those on their own for that long. bub only connects to public addresses, over HTTPS on the usual port.
 
 ## Email
 

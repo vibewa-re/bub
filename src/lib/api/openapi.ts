@@ -2,7 +2,10 @@
 import * as z from 'zod';
 import { API_BASE, scopes } from './keys.ts';
 import { OAUTH_PATHS } from '../oauth.ts';
+import { WEBHOOK_DOCS } from '../docs.ts';
+import { eventLabels, type WebhookEvent } from '../webhooks.ts';
 import { ErrorBody, operations, type ErrorCode, type Operation } from './operations.ts';
+import { webhookPayloads } from './webhooks.ts';
 
 type Json = Record<string, unknown>;
 
@@ -59,6 +62,15 @@ the wording of messages can change.
 
 Lists that can get long answer with a \`nextCursor\`. Pass it on as \`cursor\` for what follows, \
 until it is \`null\`.
+
+## Webhooks
+
+bub can send events to an address that an admin adds on the organization's Webhooks page. They are \
+listed under \`webhooks\`. Verify every request before acting on it: compute the HMAC-SHA256 of \
+\`{webhook-id}.{webhook-timestamp}.{raw body}\`, with the secret after \`whsec_\` decoded from base64 as \
+the key, encode it as base64, and compare it in constant time with what follows \`v1,\` in \
+\`webhook-signature\`. Refuse timestamps more than 5 minutes from now. \
+[The documentation](${WEBHOOK_DOCS}) has code for that and an example to test with.
 
 ## Stability
 
@@ -169,14 +181,37 @@ export function openApiDocument(origin: string) {
 		};
 	}
 
+	const webhooks = Object.fromEntries(
+		Object.entries(webhookPayloads).map(([event, payload]) => [
+			event,
+			{
+				post: {
+					operationId: event.replace(/\.(.)/, (_, first: string) => first.toUpperCase()),
+					tags: ['Webhooks'],
+					summary: eventLabels[event as WebhookEvent],
+					description:
+						'Signed as [Standard Webhooks](https://www.standardwebhooks.com) has it, with the ' +
+						'headers `webhook-id`, `webhook-timestamp` and `webhook-signature`. ' +
+						`[How to verify that](${WEBHOOK_DOCS}).`,
+					security: [],
+					requestBody: { required: true, ...jsonBody(convert(payload, schemas)) },
+					responses: {
+						'2XX': { description: 'The event arrived. After any other answer, bub tries again.' }
+					}
+				}
+			}
+		])
+	);
+
 	const error = convert(ErrorBody, schemas);
 	return {
 		openapi: '3.1.0',
 		info: { title: 'bub API', version: '1.0.0', description },
 		servers: [{ url: new URL(API_BASE, origin).href }],
 		security: [{ key: [] }, { oauth: [] }],
-		tags: [...groups].map((name) => ({ name })),
+		tags: [...groups, 'Webhooks'].map((name) => ({ name })),
 		paths,
+		webhooks,
 		components: {
 			securitySchemes: {
 				key: {
